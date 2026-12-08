@@ -64,9 +64,31 @@ function specGroups(s,e,entries){
  for(const g of groups)g.items=g.keys.flatMap(key=>items.filter(item=>item.key===key));return groups.filter(g=>g.items.length);
 }
 function cadSpecCards(s,e,entries,start,showLegend=true){
- const visible=specGroups(s,e,entries),text=(x,y,t,cls)=>`<text class="${cls}" x="${x}" y="${y}">${cadEscape(t)}</text>`,wrap=t=>String(t).match(/.{1,18}/gu)||[''];let y=start,svg='';
- for(let i=0;i<visible.length;i+=2){const row=visible.slice(i,i+2),h=Math.max(...row.map(g=>52+g.items.reduce((n,item)=>n+Math.max(25,wrap(item.value).length*22+3),0)));for(const [col,g]of row.entries()){const x=45+col*512;svg+=`<g data-spec-group="${cadEscape(g.title)}"><rect x="${x}" y="${y}" width="498" height="${h}" rx="12" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.8"/>`+text(x+16,y+26,g.title,'specCardTitle')+`<line x1="${x+16}" y1="${y+35}" x2="${x+482}" y2="${y+35}" stroke="#f59e0b"/>`;let top=y+54;for(const item of g.items){const label={postLength:'管長',gatePostLength:'管長',spacing:'間距'}[item.key]||item.label,lines=wrap(item.value),valueClass=['height','gateHeight','gateTopFill'].includes(item.key)?'specCardHeight':['postAbove','depth','postCap'].includes(item.key)?'specCardBurial':'specCardValue';svg+=`<g data-spec-field="${cadEscape(item.key)}">`+text(x+16,top,label,'specCardLabel');for(const [line,value]of lines.entries())svg+=text(x+162,top+line*22,value,valueClass);svg+='</g>';top+=Math.max(25,lines.length*22+3);}svg+='</g>';}y+=h+12;}
- if(showLegend&&visible.length){svg+=`<g data-spec-legend="true"><rect x="45" y="${y}" width="1010" height="46" rx="10" fill="#eff6ff" stroke="#38a3e8" stroke-width="1.6"/>`+text(62,y+30,'圖例','specLegendTitle')+`<rect x="155" y="${y+13}" width="13" height="20" fill="white" stroke="#333"/>`+text(180,y+30,e.style==='gate'?'門柱':e.meshOnly?'既有立柱':'立柱','specCardLabel')+`<rect x="330" y="${y+13}" width="28" height="20" fill="url(#diamond)" stroke="#777"/>`+text(372,y+30,'菱形網','specCardLabel')+`<line x1="560" y1="${y+23}" x2="605" y2="${y+23}" stroke="#333" ${!e.meshOnly&&e.base!=='plate'?'stroke-dasharray="6 4"':''}/>`+text(620,y+30,!e.meshOnly&&e.base!=='plate'?'地下段':'地面','specCardLabel')+'</g>';y+=58;}
+ const visible=specGroups(s,e,entries),text=(x,y,t,cls)=>`<text class="${cls}" x="${x}" y="${y}">${cadEscape(t)}</text>`;
+ const cols=Math.min(4,Math.max(1,visible.length)),gap=10,cardW=Math.floor((1010-gap*(cols-1))/cols),labelW=cols>=4?82:cols===3?96:145,maxChars=cols>=4?10:cols===3?13:18;
+ const wrap=t=>String(t).match(new RegExp('.{1,'+maxChars+'}','gu'))||[''];
+ let y=start,svg='';
+ for(let i=0;i<visible.length;i+=cols){
+  const row=visible.slice(i,i+cols),h=Math.max(...row.map(g=>44+g.items.reduce((n,item)=>n+Math.max(21,wrap(item.value).length*19+3),0)));
+  for(const [col,g]of row.entries()){
+   const x=45+col*(cardW+gap);
+   svg+=`<g data-spec-group="${cadEscape(g.title)}"><rect x="${x}" y="${y}" width="${cardW}" height="${h}" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>`+text(x+12,y+22,g.title,'specCardTitle')+`<line x1="${x+10}" y1="${y+30}" x2="${x+cardW-10}" y2="${y+30}" stroke="#f59e0b"/>`;
+   let top=y+47;
+   for(const item of g.items){
+    const label={postLength:'管長',gatePostLength:'管長',spacing:'間距',railMaterial:'橫桿材',railShape:'形式',railDia:'管徑',railThickness:'厚度',railCount:'排數',railPieces:'合計',topFix:'上橫桿',meshMat:'網材',meshColor:'顏色',meshFix:'網固定',postCap:'管帽',postDia:'柱徑',thickness:'柱厚',gatePostKind:'門柱材',gatePostDia:'柱徑',gatePostThickness:'柱厚',gateFrameKind:'門框材',gateWidth:'淨開口',gateTopFill:'門上補',gateFinish:'塗層',gateFinishColor:'色號',material:'管材處理',base:'固定方式',baseSize:'底板尺寸',gateFoundationNote:'基礎備註'}[item.key]||item.label;
+    const lines=wrap(item.value),valueClass=['height','gateHeight','gateTopFill'].includes(item.key)?'specCardHeight':['postAbove','depth','postCap'].includes(item.key)?'specCardBurial':'specCardValue';
+    svg+=`<g data-spec-field="${cadEscape(item.key)}">`+text(x+12,top,label,'specCardLabel');
+    for(const [line,value]of lines.entries())svg+=text(x+labelW,top+line*19,value,valueClass);
+    svg+='</g>';top+=Math.max(21,lines.length*19+3);
+   }
+   svg+='</g>';
+  }
+  y+=h+10;
+ }
+ if(showLegend&&visible.length){
+  svg+=`<g data-spec-legend="true"><rect x="45" y="${y}" width="1010" height="36" rx="8" fill="#eff6ff" stroke="#38a3e8" stroke-width="1.4"/>`+text(60,y+24,'圖例','specLegendTitle')+`<rect x="145" y="${y+10}" width="12" height="16" fill="white" stroke="#333"/>`+text(166,y+24,e.style==='gate'?'門柱':e.meshOnly?'既有立柱':'立柱','specCardLabel')+`<rect x="305" y="${y+10}" width="26" height="16" fill="url(#diamond)" stroke="#777"/>`+text(342,y+24,'菱形網','specCardLabel')+`<line x1="510" y1="${y+18}" x2="555" y2="${y+18}" stroke="#333" ${!e.meshOnly&&e.base!=='plate'?'stroke-dasharray="6 4"':''}/>`+text(568,y+24,!e.meshOnly&&e.base!=='plate'?'地下段':'地面','specCardLabel')+'</g>';
+  y+=44;
+ }
  return {svg,height:y-start};
 }
 function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
@@ -126,30 +148,53 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
  }
  if(e.existing){parts.push(txt(45,y+5,'既有部分，僅供位置參照；不列本次施工材料與數量','spec'));y+=27;if(e.note){const text=e.note;for(let i=0;i<text.length;i+=65){parts.push(txt(45,y+5,text.slice(i,i+65),'spec'));y+=22;}}}
  const fittingCards=cadFittingCards(s,e,options,y);parts.push(fittingCards.svg);y+=fittingCards.height;
+ if(options.fittingSlotHeight>0){
+  const slotH=options.fittingSlotHeight,slotItems=Array.isArray(options.fittingItems)?options.fittingItems:[];
+  let slotInner='';
+  if(slotItems.length){
+   const pad=10,titleH=24,gap=8,cellW=(1010-pad*2-gap*(slotItems.length-1))/slotItems.length,imgH=Math.max(40,slotH-titleH-34);
+   slotInner+=`<rect x="45" y="${y}" width="1010" height="${slotH}" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>`+txt(55,y+19,'配件參照（共 '+slotItems.length+' 項）','specCardValue');
+   slotItems.forEach((item,idx)=>{
+    const cx=55+idx*(cellW+gap),cy=y+titleH+4;
+    slotInner+=`<rect x="${cx}" y="${cy}" width="${cellW}" height="${slotH-titleH-10}" rx="6" fill="#fff" stroke="#e2e8f0"/><image href="${cadEscape(item.src)}" x="${cx+6}" y="${cy+4}" width="${Math.max(20,cellW-12)}" height="${imgH}" preserveAspectRatio="xMidYMid meet"/>`+txt(cx+cellW/2,y+slotH-9,item.name,'specCardLabel','middle');
+   });
+  }
+  parts.push(`<g data-fitting-slot="true" data-x="45" data-y="${y}" data-width="1010" data-height="${slotH}">${slotInner}</g>`);
+  y+=slotH+12;
+ }
  if(options.specifications!==false){
   const report=customerReport(s);
   if(options.allSpecs===true){
-   parts.push(txt(45,y+10,'全案圍籬與大門資料（共 '+s.edges.length+' 段）'));y+=30;
    const rowIndices=report.rowIndices||s.edges.map((_,i)=>i);
+   // Group identical specs together and display specs only (no quantity totals banner).
+   const grouped=new Map();
    for(const [ri,edgeIdx]of rowIndices.entries()){
     const segEdge=s.edges[edgeIdx];if(!segEdge)continue;
-    const row=report.rows[ri]||[],specs=report.displayRows?.[ri]||row.flatMap((value,i)=>value===''?[]:[{key:'column'+i,label:report.columns[i],value}]);
-    parts.push(`<g data-all-specs-segment="${edgeIdx}">`+txt(45,y+8,'第 '+(edgeIdx+1)+' 段 '+(segEdge.style==='gate'?'大門規格':'圍籬規格'))+'</g>');y+=24;
-    const cards=cadSpecCards(s,segEdge,specs,y,ri===rowIndices.length-1);parts.push(cards.svg);y+=cards.height;
+    const row=report.rows[ri]||[],specs=(report.displayRows?.[ri]||row.flatMap((value,i)=>value===''?[]:[{key:'column'+i,label:report.columns[i],value}])).filter(item=>item.key!=='railPieces');
+    const sig=segEdge.style+'|'+specs.filter(item=>item.key!=='length').map(item=>item.key+':'+item.value).join('|');
+    const segLen=length(segEdge,s);
+    if(!grouped.has(sig))grouped.set(sig,{edge:segEdge,specs:specs.map(item=>({...item})),indices:[edgeIdx],totalLength:segLen});
+    else{const g=grouped.get(sig);g.indices.push(edgeIdx);g.totalLength+=segLen;}
+   }
+   const groupsList=[...grouped.values()];
+   for(const [gi,g]of groupsList.entries()){
+    const mergedSpecs=g.specs.map(item=>item.key==='length'?{...item,value:Number(g.totalLength.toFixed(2))+' m'}:item);
+    const segLabel=g.indices.map(idx=>'第'+(idx+1)+'段').join('、');
+    const groupTitle=(g.edge.style==='gate'?'大門規格':'圍籬規格')+'（'+segLabel+'）';
+    parts.push(`<g data-all-specs-segment="${g.indices.join(',')}">`+txt(45,y+16,groupTitle,'label')+'</g>');y+=24;
+    const cards=cadSpecCards(s,g.edge,mergedSpecs,y,gi===groupsList.length-1);parts.push(cards.svg);y+=cards.height;
    }
    for(const [edgeIdx,segEdge]of s.edges.entries()){
-    if(segEdge.existing){parts.push(txt(45,y+6,'第 '+(edgeIdx+1)+' 段 既有'+(segEdge.style==='gate'?'大門':'圍籬')+'（不列本次施工）'+(segEdge.note?'｜'+segEdge.note.slice(0,55):''),'spec'));y+=22;}
-    else if(segEdge.note){parts.push(txt(45,y+6,'第 '+(edgeIdx+1)+' 段現場事項：'+segEdge.note.slice(0,60),'spec'));y+=22;}
+    if(segEdge.existing){parts.push(txt(45,y+12,'第 '+(edgeIdx+1)+' 段 既有'+(segEdge.style==='gate'?'大門':'圍籬')+'（不列本次施工）'+(segEdge.note?'｜'+segEdge.note.slice(0,55):''),'spec'));y+=20;}
+    else if(segEdge.note){parts.push(txt(45,y+12,'第 '+(edgeIdx+1)+' 段現場事項：'+segEdge.note.slice(0,60),'spec'));y+=20;}
    }
-   const usedParts=(report.accessories||[]).filter(item=>item.total!==0);
-   if(usedParts.length){const summary=usedParts.map(item=>item.name+' '+item.total+' '+item.unit).join('｜');parts.push(txt(45,y+8,'配件數量：'+summary,'spec'));y+=24;}
   }else if(!e.existing){
-   const ri=report.rowIndices?report.rowIndices.indexOf(index):index,row=report.rows[ri]||[],specs=report.displayRows?.[ri]||row.flatMap((value,i)=>value===''?[]:[{key:'column'+i,label:report.columns[i],value}]);parts.push(txt(45,y+10,e.style==='gate'?'大門規格':'圍籬規格'));y+=26;const cards=cadSpecCards(s,e,specs,y,true);parts.push(cards.svg);y+=cards.height;
+   const ri=report.rowIndices?report.rowIndices.indexOf(index):index,row=report.rows[ri]||[],specs=report.displayRows?.[ri]||row.flatMap((value,i)=>value===''?[]:[{key:'column'+i,label:report.columns[i],value}]);parts.push(txt(45,y+10,e.style==='gate'?'大門規格':'圍籬規格'));y+=20;const cards=cadSpecCards(s,e,specs,y,true);parts.push(cards.svg);y+=cards.height;
   }
  }
 
  const height=y+32;
- return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><title>${cadEscape(s.name)} 參照線稿</title><defs><pattern id="diamond" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M-8 0L8 16M0 -8L16 8M8 0L24 16M0 8L8 0M8 16L16 8" fill="none" stroke="#777" stroke-width=".4"/></pattern></defs><style>text{font-family:Microsoft JhengHei,Arial,sans-serif;fill:#111}.label{font-size:17px;font-weight:bold}.dimension{font-size:12px}.spec{font-size:12px}.specField{font-size:18px}.specCardTitle{font-size:22px;font-weight:bold;fill:#d97706}.specCardLabel{font-size:16px;fill:#7b8794}.specCardValue{font-size:19px;font-weight:bold;fill:#17344d}.specCardHeight{font-size:20px;font-weight:bold;fill:#ef4444}.specCardBurial{font-size:19px;font-weight:bold;fill:#ea8a00}.specLegendTitle{font-size:20px;font-weight:bold;fill:#268bd2}.outline{fill:none;stroke:#111;stroke-width:1.2}.gateMember{fill:#fff;stroke:#111;stroke-width:.9}.existing{fill:none;stroke:#888;stroke-width:1.2;stroke-dasharray:6 4}.ground{stroke:#555;stroke-width:.7}.dim{fill:none;stroke:#333;stroke-width:.6}.hidden{fill:none;stroke:#333;stroke-width:1;stroke-dasharray:6 4}.post{fill:white;stroke:#111;stroke-width:1.2}.mesh{fill:url(#diamond);stroke:none}</style><rect width="100%" height="100%" fill="white"/><rect x="20" y="20" width="1060" height="${height-40}" fill="none" stroke="#111"/>${txt(45,53,'上慶企業社｜'+(s.name||'圍籬提案').slice(0,40)+'｜參照線稿')}${parts.join('')}</svg>`;
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><title>${cadEscape(s.name)} 參照線稿</title><defs><pattern id="diamond" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M-8 0L8 16M0 -8L16 8M8 0L24 16M0 8L8 0M8 16L16 8" fill="none" stroke="#777" stroke-width=".4"/></pattern></defs><style>text{font-family:Microsoft JhengHei,Arial,sans-serif;fill:#111}.label{font-size:17px;font-weight:bold}.dimension{font-size:12px}.spec{font-size:12px}.specField{font-size:18px}.specCardTitle{font-size:17px;font-weight:bold;fill:#d97706}.specCardLabel{font-size:13px;fill:#64748b}.specCardValue{font-size:15px;font-weight:bold;fill:#17344d}.specCardHeight{font-size:16px;font-weight:bold;fill:#ef4444}.specCardBurial{font-size:15px;font-weight:bold;fill:#ea8a00}.specLegendTitle{font-size:15px;font-weight:bold;fill:#268bd2}.outline{fill:none;stroke:#111;stroke-width:1.2}.gateMember{fill:#fff;stroke:#111;stroke-width:.9}.existing{fill:none;stroke:#888;stroke-width:1.2;stroke-dasharray:6 4}.ground{stroke:#555;stroke-width:.7}.dim{fill:none;stroke:#333;stroke-width:.6}.hidden{fill:none;stroke:#333;stroke-width:1;stroke-dasharray:6 4}.post{fill:white;stroke:#111;stroke-width:1.2}.mesh{fill:url(#diamond);stroke:none}</style><rect width="100%" height="100%" fill="white"/><rect x="20" y="20" width="1060" height="${height-40}" fill="none" stroke="#111"/>${txt(45,53,'上慶企業社｜'+(s.name||'圍籬提案').slice(0,40)+'｜參照線稿')}${parts.join('')}</svg>`;
 }
 
 return {cadSVG,cadConnectionKind,cadFittingSymbol,gateFrameMembers,gateTopFillInfo,specGroups};

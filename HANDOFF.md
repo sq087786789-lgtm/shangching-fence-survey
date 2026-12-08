@@ -7,12 +7,11 @@
   - 從雲端載入勘查表案件（`sq-field-survey`）後在工作室修改並儲存，會保留原勘查表報價、備註與照片並同步更新 `project` 與 `design`；工作室新建案件以 `sq-studio-case` 格式存檔，`app.js` 誤開時提供明確引導提示。
 - **目前 3D 畫面整頁 PDF（`studio.html`、`studio-output.js`）**：
   - 在工作列與「放大圖面」模式新增 `#viewPdf`（「📄 目前畫面 PDF」），依使用者當下旋轉／縮放／平移的 3D 或平面視角（不重設相機、不呼叫 `fit()`）輸出整頁高解析 PDF（依畫面長寬比自動選橫式或直式 A4），並在 `finally` 完整還原畫布與控制點。
-- **單頁整合線稿＋資料＋縮小一排配件（`fitting-library.js`、`studio-output.js`、`reference-drawing.js`）**：
-  - `fitting-library.js` 新增 `drawSingleRowStrip`，將本案使用到的配件縮小成單一橫排。
-  - `studio-output.js` 的 `lineworkPage` 與 `renderPages` 優先將一排配件圖直接排在同頁底部（標記 `_hasInlineFittings=true`，不重複另附第二頁），`reference-drawing.js` 精簡底部規格卡與圖例間距，讓線稿、資料與配件盡量同頁完成。
+- **單頁整合（線稿 → 一排配件圖 → 4 欄規格資料）（`fitting-library.js`、`studio-output.js`、`reference-drawing.js`、`studio.html`）**：
+  - `reference-drawing.js` 依使用者指定順序排版：**上方線稿 → 中間一排縮小配件參照（`data-fitting-slot`）→ 最下方 4 欄並排規格卡（`菱形網｜立柱｜橫桿｜工法`）與精簡圖例**；`fitting-library.js` 新增 `selectedItems` 與 `drawSingleRowStrip`，`studio-output.js` 的 `lineworkPage` 在繪圖前 `await sqFittingLibrary.ready()` 並精準繪製到 `data-fitting-slot` 位置，預覽與出圖皆為單頁一致。
 - **CAD 參照線稿新增「輸出全部圍籬資料」打勾選項（`studio.html`、`reference-drawing.js`）**：
-  - `#cadDialog` 新增 `#cadAllSpecs`（「輸出全部圍籬資料」），勾選後 `cadSVG(..., { allSpecs: true })` 會輸出全案所有圍籬與大門段落的規格卡、既有段／現場事項與配件數量，而非僅單一選取段；未勾選維持原本單段輸出。
-- **驗證與發布狀態**：`node --check app.js`、`node --check drive.js`、`node --check studio-output.js`、`node --check fitting-library.js`、`node --check reference-drawing.js`、`node drive-test.cjs`、`node test.cjs`、`node build-handoff.cjs` 全部通過；目前僅完成本機修改與驗證，**尚未推送至 GitHub Pages**（待使用者確認後再推送）。
+  - `#cadDialog` 新增 `#cadAllSpecs`（「輸出全部圍籬資料」），勾選後依規格分組合併顯示全案所有圍籬與大門的**規格**（相同規格合併段數與總長度、不同規格分列，**不顯示數量加總列或配件支數統計**）。
+- **驗證與發布狀態**：`node --check app.js`、`node --check drive.js`、`node --check studio-output.js`、`node --check fitting-library.js`、`node --check reference-drawing.js`、`node drive-test.cjs`、`node test.cjs`、`node build-handoff.cjs` 全部通過；本次排版與配件顯示修正已完成本機驗證，待使用者確認後再推送更新 GitHub Pages。
 
 ## 2026-11-23 門上方補圍籬平高與 3D 工作室頂部空白設計按鈕
 
