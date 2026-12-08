@@ -1,5 +1,5 @@
 'use strict';
-const assert=require('node:assert/strict'),{createStore,caseFolderName}=require('./drive.js');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{createStore,caseFolderName}=require('./drive.js');
 function createDriveMock(){
  let counter=0;const files=new Map(),requests=[],uploads=[];const mock={files,requests,uploads,fail:'',beforePatch:null};
  function add(file){const f={id:'mock'+(++counter),name:'',mimeType:'application/json',parents:[],appProperties:{},trashed:false,capabilities:{canEdit:true,canAddChildren:true},version:1,modifiedTime:new Date().toISOString(),...file};files.set(f.id,f);return f;}
@@ -34,6 +34,65 @@ async function run(){
  const conflict=await store.load(first.id);mock.beforePatch=file=>{if(file.id===first.id){file.version++;mock.beforePatch=null;}};await assert.rejects(store.save(conflict,'root-test'),/較新/);assert.equal(mock.files.get(first.id).appProperties.sqCurrent,conflict.cloudCase.revisionId);mock.beforePatch=null;
  const invalid={...snapshot,photos:[{id:'bad',dataUrl:'bad'}]},start=mock.requests.length;await assert.rejects(store.save(invalid,'root-test'),/照片/);assert.equal(mock.requests.length,start);token='';await assert.rejects(store.list('root-test'),/登入/);await assert.rejects(store.list("bad' injection"),/識別碼/);
  const list=await (await mock.fetch('https://www.googleapis.com/drive/v3/files?'+new URLSearchParams({q:"'root-test' in parents",pageSize:'1'}))).json();assert.ok(list.nextPageToken);const next=await (await mock.fetch('https://www.googleapis.com/drive/v3/files?'+new URLSearchParams({q:"'root-test' in parents",pageSize:'1',pageToken:list.nextPageToken}))).json();assert.notEqual(next.files[0].id,list.files[0].id);
- console.log('PASS Drive: one stable case folder, staged complete revisions, snapshot/photos/3D, repeated update/load/previous, removed-photo isolation, stale/ETag conflict guards, interrupted upload preservation, Save As, legacy migration, pagination and invalid/expired login');
+ const studioHtml=fs.readFileSync(path.join(__dirname,'studio.html'),'utf8');
+ assert.equal((studioHtml.match(/id="project"/g)||[]).length,1,'studio.html should have exactly one #project input');
+ assert.match(studioHtml,/<header>[\s\S]*?<label for="project">案件名稱<\/label><input id="project"/);
+ assert.match(studioHtml,/drive-config\.js/);assert.match(studioHtml,/drive\.js/);
+ for(const controlId of ['studioCloudCard','studioClient','studioAddress','driveConnect','driveFolder','driveSave','driveSaveAs','driveLoad','driveImport','driveDisconnect','driveCases','driveMore','drivePrevious','driveRestore','driveCaseStatus','driveFolderName','driveResult','driveSearch','driveSearchCount','driveDialog','driveClose','driveMessage']){
+  assert.ok(studioHtml.includes('id="'+controlId+'"'),'studio.html missing #'+controlId);
+ }
+ const cloudScriptMatch=studioHtml.match(/<script>\s*\(function\(\)\{\s*if\(new URLSearchParams\(location\.search\)\.has\('embed'\)\)return;\s*const cloudKey='sq-survey-studio-cloud-v1';[\s\S]*?\}\)\(\);\s*<\/script>/);
+ assert.ok(cloudScriptMatch,'studio cloud bridge script not found');
+ const cloudScript=cloudScriptMatch[0].replace(/^<script>|<\/script>$/g,'');
+ const storage=new Map(),els={studioClient:{value:'',addEventListener(){}},studioAddress:{value:'',addEventListener(){}},studioCloudSummary:{textContent:''},studioCloudCard:{open:false,scrollIntoView(){}},cloudToggle:{},driveConnect:{focus(){}}};
+ let studioState={format:'sq-fence-design',version:1,name:'北側圍籬',nodes:[{x:0,z:0},{x:4,z:0}],edges:[{a:0,b:1,style:'clamp',height:1.8,spacing:2,postDia:48.6,postLength:2,thickness:1.8,railShape:'round',railDia:30,depth:.5,wire:3.4,mesh:50,meshMat:'galv',material:'galv',base:'direct',angle:0,direction:1,brace:true}]};
+ let driveStartConfig=null,caseChangedCalls=0;
+ const ctx={
+  URLSearchParams,location:{search:''},
+  localStorage:{getItem:k=>storage.has(k)?storage.get(k):null,setItem:(k,v)=>storage.set(k,String(v))},
+  $:id=>els[id]||null,
+  window:{
+   fenceStudio:{
+    commitEditor:()=>true,
+    getState:()=>JSON.parse(JSON.stringify(studioState)),
+    exportDesign:s=>JSON.parse(JSON.stringify(s)),
+    unifyFenceSpecs:s=>s,
+    validate:s=>s,
+    applyExternalState:next=>{studioState=JSON.parse(JSON.stringify(next));}
+   },
+   surveyDrive:{
+    start:cfg=>{driveStartConfig=cfg;},
+    caseChanged:()=>{caseChangedCalls++;}
+   }
+  }
+ };
+ vm.runInNewContext(cloudScript,ctx);
+ assert.ok(driveStartConfig,'surveyDrive.start should be invoked on studio.html');
+ const studioMock=createDriveMock(),studioStore=createStore({fetch:studioMock.fetch,getToken:()=>'studio-token'});
+ els.studioClient.value='王先生';els.studioAddress.value='內埔鄉農地';
+ const studioSnap1=await driveStartConfig.snapshot();
+ assert.equal(studioSnap1.format,'sq-studio-case');assert.equal(studioSnap1.project.name,'北側圍籬');assert.equal(studioSnap1.project.client,'王先生');assert.equal(studioSnap1.project.address,'內埔鄉農地');
+ const studioSaved1=await studioStore.save(studioSnap1,'root-test');
+ assert.match(studioSaved1.name,/王先生｜內埔鄉農地｜.*｜北側圍籬/);
+ assert.equal(driveStartConfig.saved(studioSaved1,studioSnap1.caseId),true);
+ assert.equal(driveStartConfig.getIdentity().cloudCase.folderId,studioSaved1.id);
+ studioState.name='北側圍籬二修';
+ const studioSnap2=await driveStartConfig.snapshot();
+ const studioSaved2=await studioStore.save(studioSnap2,'root-test');
+ assert.equal(studioSaved2.id,studioSaved1.id);assert.equal(studioSaved2.updated,true);
+ assert.equal(driveStartConfig.saved(studioSaved2,studioSnap2.caseId),true);
+ const surveyCase={caseId:'case-from-survey',format:'sq-field-survey',version:1,project:{name:'勘場原案',client:'陳小姐',address:'潮州鎮'},segments:[{id:'s1',length:10}],pricing:{tax:5},design:JSON.parse(JSON.stringify(studioState)),photos:[{id:'p1',caption:'現場',dataUrl:'data:image/jpeg;base64,/9j/'}]};
+ const surveySaved=await studioStore.save(surveyCase,'root-test');
+ const surveyLoaded=await studioStore.load(surveySaved.id);
+ await driveStartConfig.restore(surveyLoaded);
+ assert.equal(studioState.name,'勘場原案');assert.equal(els.studioClient.value,'陳小姐');assert.equal(els.studioAddress.value,'潮州鎮');
+ studioState.name='勘場改3D版';
+ const mergedSnap=await driveStartConfig.snapshot();
+ assert.equal(mergedSnap.format,'sq-field-survey');assert.equal(mergedSnap.segments.length,1);assert.equal(mergedSnap.photos.length,1);assert.equal(mergedSnap.project.name,'勘場改3D版');
+ const surveyUpdated=await studioStore.save(mergedSnap,'root-test');
+ assert.equal(surveyUpdated.id,surveySaved.id);assert.equal(surveyUpdated.updated,true);
+ ctx.window.studioCloudBridge.reset();
+ assert.equal(driveStartConfig.getIdentity().cloudCase,null);assert.ok(caseChangedCalls>=2);
+ console.log('PASS Drive: one stable case folder, staged complete revisions, snapshot/photos/3D, repeated update/load/previous, removed-photo isolation, stale/ETag conflict guards, interrupted upload preservation, Save As, legacy migration, pagination, studio Drive save/update/survey-merge and invalid/expired login');
 }
 module.exports={createDriveMock,run};if(require.main===module)run().catch(error=>{console.error(error);process.exitCode=1;});

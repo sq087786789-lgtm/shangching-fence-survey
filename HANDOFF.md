@@ -1,4 +1,19 @@
 # 圍籬工作室交接紀錄
+## 2026-12-08 3D 工作室案名欄、共用 Google Drive 雲端存檔、目前 3D 畫面 PDF、單頁一排配件與全部圍籬資料勾選
+
+- **3D 工作室頂部案件名稱欄與共用 Google Drive 存檔（`studio.html`、`app.js`、`drive-test.cjs`）**：
+  - 將 `#project`（「案件名稱」）移至頁首 `<header>` 顯眼位置（桌機與手機皆常駐可見，輸入時即時同步畫布左上標題，並於空設計時亦正確提交）。
+  - 載入與勘查表相同的 `drive-config.js` 與 `drive.js`（沿用 `drive.file` 權限與記憶體 OAuth token），新增頂部可展開雲端存檔列 `#studioCloudCard`（含頁首「☁ 雲端存檔」快速鈕、選填客戶姓名／地點欄）與 `#driveDialog` 案件選擇視窗，與現場勘查表共用「上慶圍籬勘查案件」資料夾。
+  - 從雲端載入勘查表案件（`sq-field-survey`）後在工作室修改並儲存，會保留原勘查表報價、備註與照片並同步更新 `project` 與 `design`；工作室新建案件以 `sq-studio-case` 格式存檔，`app.js` 誤開時提供明確引導提示。
+- **目前 3D 畫面整頁 PDF（`studio.html`、`studio-output.js`）**：
+  - 在工作列與「放大圖面」模式新增 `#viewPdf`（「📄 目前畫面 PDF」），依使用者當下旋轉／縮放／平移的 3D 或平面視角（不重設相機、不呼叫 `fit()`）輸出整頁高解析 PDF（依畫面長寬比自動選橫式或直式 A4），並在 `finally` 完整還原畫布與控制點。
+- **單頁整合線稿＋資料＋縮小一排配件（`fitting-library.js`、`studio-output.js`、`reference-drawing.js`）**：
+  - `fitting-library.js` 新增 `drawSingleRowStrip`，將本案使用到的配件縮小成單一橫排。
+  - `studio-output.js` 的 `lineworkPage` 與 `renderPages` 優先將一排配件圖直接排在同頁底部（標記 `_hasInlineFittings=true`，不重複另附第二頁），`reference-drawing.js` 精簡底部規格卡與圖例間距，讓線稿、資料與配件盡量同頁完成。
+- **CAD 參照線稿新增「輸出全部圍籬資料」打勾選項（`studio.html`、`reference-drawing.js`）**：
+  - `#cadDialog` 新增 `#cadAllSpecs`（「輸出全部圍籬資料」），勾選後 `cadSVG(..., { allSpecs: true })` 會輸出全案所有圍籬與大門段落的規格卡、既有段／現場事項與配件數量，而非僅單一選取段；未勾選維持原本單段輸出。
+- **驗證與發布狀態**：`node --check app.js`、`node --check drive.js`、`node --check studio-output.js`、`node --check fitting-library.js`、`node --check reference-drawing.js`、`node drive-test.cjs`、`node test.cjs`、`node build-handoff.cjs` 全部通過；目前僅完成本機修改與驗證，**尚未推送至 GitHub Pages**（待使用者確認後再推送）。
+
 ## 2026-11-23 門上方補圍籬平高與 3D 工作室頂部空白設計按鈕
 
 - **門上方補圍籬（平高）**：新增共用 `gateTopFillInfo(s, e)`（`fence-materials.js`、`reference-drawing.js`、`studio.html`）。預設 `gateTopFill='auto'`：非既有大門高度低於鄰近（或全案）圍籬高度時（例如 3m 圍籬配 2m 門），自動在門上方補畫缺口高度（1m）的菱形網與橫桿使其平高；同高案件不顯示，既有門不補。亦可手動切換「不補（門上留空）」(`none`) 或「自訂補平總高」(`custom` + `gateTopHeight`)。
