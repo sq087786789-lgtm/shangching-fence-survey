@@ -50,11 +50,18 @@ module.exports=(async()=>{
  assert.equal(onePageLinework._hasInlineFittings,true);
  assert.equal(globalThis.sqFittingLibrary.mergeInlinePages([onePageLinework]).length,1,'inline fittings page must not append a duplicate second page');
  if(prevLib===undefined)delete globalThis.sqFittingLibrary;else globalThis.sqFittingLibrary=prevLib;
- // Current-view 3D PDF export preserves exact camera (no fit()) and outputs a single-page PDF.
+ // Current-view 3D PDF export preserves exact camera (no fit()), bypasses low-res compression, and outputs a full-res single-page PDF.
  const viewPage=canvas();viewPage.width=2240;viewPage.height=1584;
+ let compressCalled=0,pdfDims=null;
+ const prevComp=scope.sqOutputCompression;
+ scope.sqOutputCompression={encode:()=>{compressCalled++;return {width:1120,height:792,jpeg:'data:image/jpeg;base64,YQ==',png:'data:image/png;base64,YQ=='};},file:()=>new File(['a'],'a.jpg',{type:'image/jpeg'})};
+ const hiResUI=scope.module.exports.start({capture:()=>({...model,rows:['規格']}),pdfFromJpegs:(images,w,h)=>{pdfDims=[w,h];return new Blob(['%PDF-1.4']);},notice:t=>notices.push(t)});
  const dlBefore=downloads.length;
- outputUI.openViewPdf(viewPage,'放大3D測試',node('viewPdf'));
+ hiResUI.openViewPdf(viewPage,'放大3D測試',node('viewPdf'));
+ assert.equal(compressCalled,0,'current-view 3D PDF must not be downscaled by sqOutputCompression');
+ assert.deepEqual(pdfDims,[2240,1584],'current-view 3D PDF must keep full 2240x1584 resolution');
  assert.equal(downloads.length,dlBefore+1);assert.match(downloads.at(-1).download,/3D畫面\.pdf$/);
  assert.equal(viewPage._hasInlineFittings,true);
  assert.equal(nodes.studioOutputTitle.textContent,'目前 3D 畫面');
+ if(prevComp===undefined)delete scope.sqOutputCompression;else scope.sqOutputCompression=prevComp;
  console.log('PASS linework fitted page, single-row inline fittings, all-specs CAD, current-view 3D PDF, selected-source PDF name/return, latest raster revision and cleanup; studio paginated PNG/PDF, immediate image share, native PDF route, unsupported/cancelled sharing fallback, invalid capture guard and camera/canvas restoration on success/error');})();
