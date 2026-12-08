@@ -126,7 +126,31 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
     }
 
    }
-   const clampNames={ring:'環帽',through:'橫通管夾',tail:'尾管夾'};for(const [kind,p]of shown){if(!clampNames[kind]||!outputEnabled(s,'part-'+kind))continue;const left=kind==='tail',tx=kind==='ring'?p.x+85:left?Math.max(145,x-50):Math.min(950,x+frontL*scale+40),ty=kind==='ring'?ground-h-30:ground-h*.22,midX=left?tx+10:tx-10;parts.push(`<path class="dim" d="M${p.x} ${p.y}L${midX} ${ty+8}H${tx}"/>`,txt(tx,ty,clampNames[kind],'dimension',left?'end':'start'));}
+   if(e.meshFix==='band'){
+    const postBands=Math.max(2,Math.min(8,Math.ceil(e.height/2*3))),spanL=frontL/n,railBands=Math.max(1,Math.min(6,Math.ceil(spanL/2*2)));
+    const bw=Math.max(5,r*.78),bh=Math.max(3.2,r*.45);
+    for(let i=0;i<=n;i++){
+     const px=x+frontL*scale*i/n;
+     for(let k=1;k<=postBands;k++){
+      const by=ground-e.height*scale*(k/(postBands+1));
+      if(levels.some(lv=>Math.abs((ground-lv*scale)-by)<bh*2.2))continue;
+      parts.push(`<g data-mounted="band" fill="white" stroke="#111" stroke-width=".85"><rect x="${px-bw}" y="${by-bh/2}" width="${bw*2}" height="${bh}" rx="1.2"/><circle cx="${px+(i===n?-bw-1.5:bw+1.5)}" cy="${by}" r="1.4"/></g>`);
+      if(i===0&&k===Math.ceil(postBands/2))remember('band',px-bw,by);
+     }
+    }
+    for(const lv of levels){
+     const ry=ground-lv*scale,rr=Math.max(3,e.railDia/1000*scale*.55);
+     for(let i=0;i<n;i++){
+      const sx=x+frontL*scale*i/n;
+      for(let k=1;k<=railBands;k++){
+       const bx=sx+frontL*scale/n*(k/(railBands+1));
+       parts.push(`<g data-mounted="band" fill="white" stroke="#111" stroke-width=".85"><rect x="${bx-2.2}" y="${ry-rr-1.5}" width="4.4" height="${(rr+1.5)*2}" rx="1"/><circle cx="${bx}" cy="${ry+rr+2.4}" r="1.3"/></g>`);
+       if(!shown.has('band'))remember('band',bx,ry);
+      }
+     }
+    }
+   }
+   const clampNames={ring:'環帽',through:'橫通管夾',tail:'尾管夾',band:'束夾'};for(const [kind,p]of shown){if(!clampNames[kind]||!outputEnabled(s,'part-'+kind))continue;const left=kind==='tail'||kind==='band',tx=kind==='ring'?p.x+85:left?Math.max(145,x-50):Math.min(950,x+frontL*scale+40),ty=kind==='ring'?ground-h-30:kind==='band'?ground-h*.58:ground-h*.22,midX=left?tx+10:tx-10;parts.push(`<path class="dim" d="M${p.x} ${p.y}L${midX} ${ty+8}H${tx}"/>`,txt(tx,ty,clampNames[kind],'dimension',left?'end':'start'));}
     if(dims&&outputEnabled(s,'postDia'))parts.push(txt(Math.max(150,x-90),ground-h*.55,'立柱 Ø'+e.postDia+' mm','dimension','end'));
     if(dims&&levels.length&&outputEnabled(s,'railDia'))parts.push(txt(Math.min(930,x+frontL*scale+90),ground-h*.55,'橫桿 Ø'+e.railDia+' mm','dimension'));
     if(dims&&e.base==='plate'&&outputEnabled(s,'baseSize'))parts.push(txt(Math.max(150,x-90),ground+18,'底板 '+(e.baseSize??15)+' × '+(e.baseSize??15)+' cm','dimension','end'));

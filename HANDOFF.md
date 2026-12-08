@@ -6,7 +6,9 @@
   - 載入與勘查表相同的 `drive-config.js` 與 `drive.js`（沿用 `drive.file` 權限與記憶體 OAuth token），新增頂部可展開雲端存檔列 `#studioCloudCard`（含頁首「☁ 雲端存檔」快速鈕、選填客戶姓名／地點欄）與 `#driveDialog` 案件選擇視窗，與現場勘查表共用「上慶圍籬勘查案件」資料夾。
   - 從雲端載入勘查表案件（`sq-field-survey`）後在工作室修改並儲存，會保留原勘查表報價、備註與照片並同步更新 `project` 與 `design`；工作室新建案件以 `sq-studio-case` 格式存檔，`app.js` 誤開時提供明確引導提示。
 - **目前 3D 畫面整頁 PDF（`studio.html`、`studio-output.js`）**：
-  - 在工作列與「放大圖面」模式新增 `#viewPdf`（「📄 目前畫面 PDF」），依使用者當下旋轉／縮放／平移的 3D 或平面視角（不重設相機、不呼叫 `fit()`）輸出整頁高解析 PDF（依畫面長寬比自動選橫式或直式 A4），並在 `finally` 完整還原畫布與控制點。
+  - 在工作列與「放大圖面」模式新增 `#viewPdf`（「📄 目前畫面 PDF」），依使用者當下旋轉／縮放／平移的 3D 或平面視角（不重設相機、不呼叫 `fit()`）輸出整頁高解析 PDF（依畫面長寬比自動選橫式或直式 A4），並在畫面下方附上與畫面同步的 **4 格加總統計卡（本次施工長度、新增立柱／門柱、菱形網長度、大門）與配件估算列**，並在 `finally` 完整還原畫布與控制點。
+- **線稿正面圖繪製束夾（`reference-drawing.js`）**：
+  - 當圍籬段選擇「束夾固定」（`meshFix='band'`）時，CAD 正面線稿於立柱與橫桿實際繪製束夾（`data-mounted="band"`）與「束夾」指引標註（非束夾段不顯示）。
 - **單頁整合（線稿 → 一排配件圖 → 4 欄規格資料）（`fitting-library.js`、`studio-output.js`、`reference-drawing.js`、`studio.html`）**：
   - `reference-drawing.js` 依使用者指定順序排版：**上方線稿 → 中間一排縮小配件參照（`data-fitting-slot`）→ 最下方 4 欄並排規格卡（`菱形網｜立柱｜橫桿｜工法`）與精簡圖例**；`fitting-library.js` 新增 `selectedItems` 與 `drawSingleRowStrip`，`studio-output.js` 的 `lineworkPage` 在繪圖前 `await sqFittingLibrary.ready()` 並精準繪製到 `data-fitting-slot` 位置，預覽與出圖皆為單頁一致。
 - **CAD 參照線稿新增「輸出全部圍籬資料」打勾選項（`studio.html`、`reference-drawing.js`）**：
