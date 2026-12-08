@@ -7,8 +7,9 @@
   - 從雲端載入勘查表案件（`sq-field-survey`）後在工作室修改並儲存，會保留原勘查表報價、備註與照片並同步更新 `project` 與 `design`；工作室新建案件以 `sq-studio-case` 格式存檔，`app.js` 誤開時提供明確引導提示。
 - **目前 3D 畫面整頁 PDF（`studio.html`、`studio-output.js`）**：
   - 在工作列與「放大圖面」模式新增 `#viewPdf`（「📄 目前畫面 PDF」），依使用者當下旋轉／縮放／平移的 3D 或平面視角（不重設相機、不呼叫 `fit()`）輸出整頁高解析 PDF（依畫面長寬比自動選橫式 `2240×1584` 或直式 `1584×2240`），設定 `highRes: true` 跳過 `sqOutputCompression` 降解析度（保留完整解析度、JPEG 品質 0.95、圖片無損 PNG，並依實際輸出面積動態拉高畫布超採樣倍率），畫面下方附 4 格加總統計卡與配件估算列，並在 `finally` 完整還原畫布與控制點。
-- **線稿正面圖繪製束夾（`reference-drawing.js`）**：
+- **線稿正面圖繪製束夾與底座固定詳圖（`reference-drawing.js`、`studio.html`）**：
   - 當圍籬段選擇「束夾固定」（`meshFix='band'`）時，CAD 正面線稿於立柱與橫桿實際繪製束夾（`data-mounted="band"`）與「束夾」指引標註（非束夾段不顯示）。
+  - CAD 選項列新增 `#cadBasePlate`（「底座固定線稿」，當選取段為 `base='plate'` 時自動勾選，亦可手動切換）；勾選後於線稿下方繪製「底座固定詳圖（`data-base-plate-detail="true"`）」，包含 **① 正面／側視詳圖（立柱焊接底板＋膨脹螺絲＋混凝土地坪）**、**② 俯視詳圖（四孔底板尺寸與中心柱位）** 與規格說明，正面線稿底板亦同步加繪膨脹螺絲示意。
 - **單頁整合（線稿 → 一排配件圖 → 4 欄規格資料）（`fitting-library.js`、`studio-output.js`、`reference-drawing.js`、`studio.html`）**：
   - `reference-drawing.js` 依使用者指定順序排版：**上方線稿 → 中間一排縮小配件參照（`data-fitting-slot`）→ 最下方 4 欄並排規格卡（`菱形網｜立柱｜橫桿｜工法`）與精簡圖例**；`fitting-library.js` 新增 `selectedItems` 與 `drawSingleRowStrip`，`studio-output.js` 的 `lineworkPage` 在繪圖前 `await sqFittingLibrary.ready()` 並精準繪製到 `data-fitting-slot` 位置，預覽與出圖皆為單頁一致。
 - **CAD 參照線稿新增「輸出全部圍籬資料」打勾選項（`studio.html`、`reference-drawing.js`）**：

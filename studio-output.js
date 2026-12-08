@@ -37,7 +37,7 @@ function start({capture,pdfFromJpegs,notice}){
  for(const id of ['studioPdf','mobileStudioPdf'])$(id).onclick=()=>{if(prepare($(id)))savePdf();};
  $('studioOutputShare').onclick=shareImages;$('studioOutputSaveImage').onclick=saveImages;$('studioOutputPdf').onclick=savePdf;
  $('studioOutputClose').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{clear();opener?.focus({preventScroll:true});});
- const lineworkSource=(page,title)=>({pages:[page],title,label:'參照線稿',returnLabel:'← 返回參照線稿',suffix:'參照線稿'});
+ const lineworkSource=(page,title)=>({pages:[page],title,label:'參照線稿',returnLabel:'← 返回參照線稿',suffix:'參照線稿',highRes:true});
  const viewSource=(page,title)=>({pages:[page],title,label:'目前 3D 畫面',returnLabel:'← 返回工作室',suffix:'3D畫面',highRes:true});
  return {prepareLinework:(page,title)=>packSource(lineworkSource(page,title)),openLinework(page,title,button,action,packed){if(prepare(button,packed||lineworkSource(page,title))){if(action==='pdf')savePdf();else void shareImages();}},openViewPdf(page,title,button){page._hasInlineFittings=true;if(prepare(button,viewSource(page,title)))savePdf();}};
 }
