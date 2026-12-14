@@ -1,4 +1,12 @@
 # 圍籬工作室交接紀錄
+## 2026-12-14 既有擋土牆逐段寬度
+
+- 以 651325e 為起點。本次僅本機修改，尚未推送。正式部署需取得本次確認。回復時可單獨 revert 本次提交並重建 AI 索引。
+- 勘查表與工作室在牆高大於 0 的圍籬段顯示「擋土牆寬度 cm」，提供 15／20 cm 快選和直接輸入（0.1 cm 步進）。沿用案件 v1，wallWidth 與 wallHeight 皆存公尺。未填寬度採 15 cm 示意，新增段落牆高仍為 0，沿用原本第一段範本的寬度。高度歸零時隱藏寬度與牆的輸出，保留已設數值供再開啟。大門不顯示。
+- 牆寬為垂直於圍籬方向的牆頂寬度，立柱預設置中。依各段繪製矩形牆體，未計算轉角裁切。平面圖、3D、目前畫面 PDF、CAD、確認單、工作室 CSV 和輸出勾選同步。不同寬度的確認單分圖。牆寬不影響共柱、管夾或報價。
+- 理解方式依上一版定位，以 rg 搜尋 wallHeight、wallField、fitPointsForEdge、specRows 和既有輸出路徑，局部讀取正式來源。使用 fence-materials.js 的 wallFootprint 共用幾何，調整 app.js、studio.html、confirmation.js、reference-drawing.js 與兩個入口的資源版本。
+- 驗證 node --check app.js、node test.cjs（51 項 PASS）、node drive-test.cjs（模擬）、git diff --check、node build-handoff.cjs。隔離 Chrome 使用合成案測 15／20 cm 快選、25.5／20 cm 相鄰段、重載、390 px 勘查表自訂 27.5 cm 同步預覽與牆高歸零、CSV／JSON／PNG／PDF 下載，Poppler 目視檢查全圖和線稿。未使用客戶案件或實體手機。
+
 ## 2026-12-14 僅修正「目前畫面 PDF」比例和畫質
 
 - 使用者確認完成後直接上傳本專案。本次發布包含前一筆 988389e 的牆高公分與不鏽鋼管帽，及本節修正，起點為 ddf3af7。如需單獨回復 PDF 修正可 revert 本節提交並重建交接索引。下方「待確認」為前一筆提交時的狀態。

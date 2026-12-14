@@ -27,7 +27,7 @@ function model(s,internal=false){
  if(boardLength&&priced)notices.push('柵欄板材費未計入本單，須另行報價。');
  for(const [i,e]of s.segments.entries()){
   if(!e.wallHeight&&!e.panelType)continue;
-  const detail=[e.panelType?materials.panelInfo(e).label:'',e.wallHeight?'既有擋土牆高 '+materials.toCm(e.wallHeight)+' cm，圍籬頂端離地 '+materials.toCm(e.wallHeight+e.height)+' cm':''].filter(Boolean);
+  const detail=[e.panelType?materials.panelInfo(e).label:'',e.wallHeight?'既有擋土牆高 '+materials.toCm(e.wallHeight)+' cm，圍籬頂端離地 '+materials.toCm(e.wallHeight+e.height)+' cm，牆寬 '+materials.wallWidthCm(e)+' cm':''].filter(Boolean);
   notices.push('第 '+(i+1)+' 段：'+detail.join('；'));
  }
  const short=s.segments.map((e,i)=>({e,i,top:e.type==='gate'?materials.gateTopFillInfo?.(s.design,s.design.edges[i])?.top??e.height:e.height})).filter(({e,top})=>!e.existing&&!e.meshOnly&&e.postLength!=null&&e.postLength-(e.base==='plate'?0:e.depth)<Math.max(e.height,top)-.001);if(short.length)notices.push('第 '+short.map(({i})=>i+1).join('、')+' 段：立柱地上長度低於圍籬／門高，請確認管長、埋深與高度。');
@@ -39,7 +39,7 @@ function model(s,internal=false){
 }
 function drawings(d,compact=false){
  if(compact&&!d.edges.some(e=>e.panelType||e.wallHeight)){const hasExisting=d.edges.some(e=>e.existing),first=d.edges.findIndex(e=>!e.existing&&e.style!=='gate'),index=first>=0?first:Math.max(0,d.edges.findIndex(e=>!e.existing));return [{label:hasExisting?'本次施工局部樣式＋既有圍籬位置參照':'第 '+(index+1)+' 段局部樣式參照（其餘差異依下方規格）',svg:reference.cadSVG(d,index,{front:true,plan:hasExisting,mesh:true,specifications:false})}];}
- const groups=new Map();for(const [i,e]of d.edges.entries()){const key=JSON.stringify([e.style,e.wallHeight||0,e.panelType||null,e.panelType?(e.panelGap??3):null,!!e.existing,e.existing?e.note:'',!!e.meshOnly,e.height,e.gateTopFill??'auto',e.gateTopHeight??null,materials.gateTopFillInfo?.(d,e)?.top??null,e.spacing,e.postDia,e.postLength,e.postThickness,e.railDia,e.railThickness,e.postShape,e.railShape,e.railMaterial,e.gateFinish,e.gateFinishColor,e.gateFoundationNote,e.depth,e.base,e.railCount,e.postCap||e.topFix,e.gateType,e.meshChoice,e.wire,e.meshMat,e.style==='gate'?e.length:0]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i)}
+ const groups=new Map();for(const [i,e]of d.edges.entries()){const key=JSON.stringify([e.style,e.wallHeight||0,e.wallHeight?materials.wallWidthCm(e):null,e.panelType||null,e.panelType?(e.panelGap??3):null,!!e.existing,e.existing?e.note:'',!!e.meshOnly,e.height,e.gateTopFill??'auto',e.gateTopHeight??null,materials.gateTopFillInfo?.(d,e)?.top??null,e.spacing,e.postDia,e.postLength,e.postThickness,e.railDia,e.railThickness,e.postShape,e.railShape,e.railMaterial,e.gateFinish,e.gateFinishColor,e.gateFoundationNote,e.depth,e.base,e.railCount,e.postCap||e.topFix,e.gateType,e.meshChoice,e.wire,e.meshMat,e.style==='gate'?e.length:0]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i)}
  return [...groups.values()].map((indices,i)=>({label:'第 '+indices.slice(0,6).map(n=>n+1).join('、')+(indices.length>6?' 等 '+indices.length:'')+' 段'+(d.edges[indices[0]].style==='gate'?'大門':'圍籬')+'參照',svg:reference.cadSVG(d,indices[0],{front:true,plan:i===0,mesh:true,specifications:false})}));
 }
 function build(s,internal=false){const m=model(s,internal);return `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(m.title)}</title><style>

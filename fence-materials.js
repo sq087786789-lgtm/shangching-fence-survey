@@ -1,7 +1,7 @@
 /* Shared physical quantities for the survey, studio and customer reports. */
 (function(root){
 'use strict';
-// Width, thickness and clear gap are in cm. Wall elevation is in metres.
+// Width, thickness and clear gap are in cm. Wall height and width are stored in metres.
 const boards={wave:{name:'烤漆浪板',width:11.5},wood:{name:'塑木板',width:7.2,thickness:1.1}};
 function validateSection(e){
  if(e.panelType!==undefined&&e.panelType!==''&&(typeof e.panelType!=='string'||!Object.hasOwn(boards,e.panelType)))throw Error('柵欄板材不正確');
@@ -10,6 +10,18 @@ function validateSection(e){
  if(e.panelType&&(e.meshOnly||gate))throw Error('柵欄只適用於圍籬');
  if(e.panelGap!==undefined&&(!Number.isFinite(e.panelGap)||e.panelGap<0||e.panelGap>100))throw Error('板間淨距請填 0 至 100 cm');
  if(e.wallHeight!==undefined&&(!Number.isFinite(e.wallHeight)||e.wallHeight<0||e.wallHeight>100))throw Error('既有擋土牆高度請填 0 至 10000 cm');
+ if(e.wallWidth!==undefined&&(!Number.isFinite(e.wallWidth)||e.wallWidth<.001||e.wallWidth>100))throw Error('擋土牆寬度請填 0.1 至 10000 cm');
+}
+const defaultWallWidth=.15;
+const wallWidthCm=e=>toCm(e.wallWidth??defaultWallWidth);
+// The fence line follows the centre of the wall top.
+function wallFootprint(e,a,b){
+ if(!e.wallHeight)return [];
+ const dx=b.x-a.x,dz=b.z-a.z,L=Math.hypot(dx,dz);
+ if(!L)return [];
+ const half=(e.wallWidth??defaultWallWidth)/2;
+ const offset=(p,sign)=>({x:p.x-sign*dz*half/L,z:p.z+sign*dx*half/L});
+ return [offset(a,1),offset(b,1),offset(b,-1),offset(a,-1)];
 }
 function panelInfo(e){
  if(!e.panelType)return null;
@@ -112,5 +124,5 @@ function gateTopFillInfo(s,e){
  if(e.existing||!ref||ref.height<=e.height+.005)return null;
  return {mode:'auto',bottom:e.height,top:ref.height,fillHeight:Number((ref.height-e.height).toFixed(3)),ref};
 }
-const api={toCm,panelInfo,boardLayout,validateSection,railGroups,accessoryCount,names,capNames,meshFixNames,gateTopFillInfo};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
+const api={toCm,defaultWallWidth,wallWidthCm,wallFootprint,panelInfo,boardLayout,validateSection,railGroups,accessoryCount,names,capNames,meshFixNames,gateTopFillInfo};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
 })(globalThis);
