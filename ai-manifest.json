@@ -301,14 +301,14 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 17640,
-      "sha256": "79ad75ea711df4ee940c5195f851b8c185f942cfaf6f7e9e8e1db1c34ff67b4e",
+      "bytes": 18157,
+      "sha256": "5500113d17fb85b6573a4febee16fa8e32df3259e4c853c06eefc555efa3766a",
       "url": "AGENTS.md"
     },
     {
       "path": "HANDOFF.md",
-      "bytes": 142288,
-      "sha256": "232cb45650cb0d5fa21f94d7b79d987d19ed2f4be04759c7f80ea1584f4b326b",
+      "bytes": 143043,
+      "sha256": "8894fd80a6874ce7f4d259ab96ebc34ae447a1c832161ba7d3cbc11300fa3d3c",
       "url": "HANDOFF.md"
     },
     {
