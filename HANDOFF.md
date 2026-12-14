@@ -1,4 +1,13 @@
 # 圍籬工作室交接紀錄
+## 2026-12-14 柵欄圍籬與分段既有擋土牆
+
+- 本次以本機 main 的 c8e4741 為起點。修改勘查表 index.html、app.js 及工作室 studio.html，共用 fence-materials.js、reference-drawing.js、confirmation.js。未改舊版工具、正式資料、價格表或雲端設定。未推送，依 AGENTS.md 待明確同意才推送此專案並核對 GitHub Pages 兩個入口。回復可單獨 revert 本次提交。
+- 勘查表與工作室的「構件樣式」可選「柵欄圍籬」，工作室另可從左側拖入。烤漆浪板寬 11.5 cm，未提供厚度。塑木板寬 7.2 cm、厚 1.1 cm。兩種板間淨距預設 3 cm，逐段可填 0～100 cm。每跨以柱間淨寬置中排直板，邊餘量左右均分。顏色和浪板紋路為示意，未計裁切、耗損、板材專用固定件或採購片數。
+- 既有擋土牆高度以公尺輸入，0 為地面。平地與牆頂交界請拆成兩段，牆頂至圍籬上緣為圍籬高，頂端離地為兩者相加。新增段落牆高歸零。僅適用圍籬，門仍在地面，未推算斜坡、牆厚或結構。立柱、工法、埋深和橫桿仍依原設定，不自動改底板。不同牆高在同一平面座標分開計柱與接件，同高才沿用原共柱規則。
+- 延用 v1 的 segments / edges，選填 panelType（wave、wood 或空值）、panelGap（cm）與 wallHeight（m）。舊案未填視為無板、無牆。板段不計菱形網和束夾，沿用原立柱、橫桿及其管夾、安裝工資等計價。既有牆不計價，板材未提供單價，報價另列提醒，未套用網價。既有不施工段繼續排除。客戶確認單遇板或牆時按規格分圖，工作室可分別勾選板材、尺寸、淨距和牆高。
+- 理解方式用 Repomix compress 白名單定位 app.js、studio.html、fence-materials.js、reference-drawing.js、confirmation.js 的跨檔流程，再以 rg 和局部源碼核對表單、3D、計量與輸出。test.cjs 補入混合段回歸測試。執行 node --check app.js、node test.cjs（49 項 PASS）、node drive-test.cjs（模擬）、node build-handoff.cjs，重建 ai-source.json 和 ai-manifest.json。
+- 隔離 Chrome / Playwright 使用合成案與本機檔案攔截，驗證拖拉區按鈕、新增續段、換板、零和小數間隙、不同牆高、底板與埋入、重載、390 px 勘查表同步 iframe、CSV、JSON、線稿 PNG / PDF、3D PDF。示例在忽略的 work/picket-demo.*，未發佈。未測實體手機、正式站或真實雲端帳號。
+
 ## 2026-12-08 3D 工作室案名欄、共用 Google Drive 雲端存檔、目前 3D 畫面 PDF、單頁一排配件與全部圍籬資料勾選
 
 - **3D 工作室頂部案件名稱欄與共用 Google Drive 存檔（`studio.html`、`app.js`、`drive-test.cjs`）**：

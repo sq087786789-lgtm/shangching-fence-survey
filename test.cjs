@@ -286,3 +286,44 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  const bridgeUI={URLSearchParams,location:nav,key:'qa-studio',state:{name:'before',edges:[]},selected:-1,history:[],future:[],clone:structuredClone,validate:x=>x,unifyFenceSpecs:x=>x,$:id=>bridgeNodes[id]??={},localStorage:{getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)},window:{history:{replaceState(){nav.search=''}},surveyStudioBridge:{load:()=>({name:'transferred',edges:[{}]}),consume(){}}},sync(){},fit(){},draw(){},toggleCanvasFocus(){bridgeCalls.focus++},openCAD(){bridgeCalls.cad++}};vm.createContext(bridgeUI);vm.runInContext(bridgeCode,bridgeUI);assert.equal(nav.search,'');assert.equal(bridgeCalls.focus,1);assert.equal(bridgeCalls.cad,0);assert.equal(bridgeUI.state.name,'transferred');assert.equal(bridgeUI.history.length,1);
  console.log('PASS fold first/default, collapse/expand all, auto-open target, native toggle retention, stable IDs on rerender, print restore, unchanged survey/quote, mobile settings return and overview request retained after transfer URL cleanup');
 }
+
+{
+ const m=require('./fence-materials.js'),report=require('./confirmation.js');
+ const survey=a.fresh();survey.segments.pop();a.set(survey);
+ const [raised,ground]=survey.segments;
+ for(const e of survey.segments)Object.assign(e,{length:4,height:1.5,railCount:2,turn:0,spacing:2,postDia:48.6,meshFix:'band'});
+ vm.runInContext("setComponentStyle(data.segments[0],'picket')",context);
+ assert.equal(raised.panelType,'wave');assert.equal(raised.panelGap,3);
+ assert.equal(m.panelInfo(raised).width,11.5);
+ assert.equal(m.boardLayout(raised,2).count,13);
+ raised.wallHeight=.8;
+ assert.equal(a.estimate().posts,6);assert.equal(a.estimate().mesh,4);
+ assert.equal(a.lines().find(l=>l.key==='mesh').qty,4);
+ Object.assign(ground,{panelType:'wood',panelGap:0,wallHeight:0});
+ assert.equal(m.panelInfo(ground).width,7.2);assert.equal(m.panelInfo(ground).thickness,1.1);
+ assert.equal(m.boardLayout(ground,2).count,27);
+ assert.equal(m.boardLayout({...ground,panelGap:3},2).count,19);
+ assert.equal(a.estimate().mesh,0);
+ const parts=a.estimate().accessories.items;
+ assert.equal(parts.find(x=>x.key==='band').total,0);
+ assert.equal(parts.find(x=>x.key==='tail').total,8);
+ const snapshot={...survey,design:a.design(),quoteLines:a.lines(),quoteSummary:a.quote()};
+ const model=report.model(snapshot,'quote');
+ assert.match(model.summary,/菱形網 0 m.*柵欄 8 m/);
+ assert.ok(model.notices.some(t=>t.includes('板材費未計入')));
+ assert.ok(!model.materials.some(r=>r.name.includes('菱形網')));
+ assert.equal(model.materials.filter(r=>r.name.startsWith('立柱 ')).reduce((n,r)=>n+r.qty,0),6);
+ const drawings=report.drawings(model.design,true);
+ assert.equal(drawings.length,2);
+ assert.match(drawings[0].svg,/data-retaining-wall/);assert.match(drawings[0].svg,/圍籬頂端離地 2.3 m/);
+ assert.match(drawings[0].svg,/data-board="wave"/);assert.match(drawings[1].svg,/data-board="wood"/);
+ assert.match(drawings[1].svg,/間隙 0 cm/);
+ assert.doesNotMatch(drawings[1].svg,/data-retaining-wall|data-mesh="true"|data-mounted="band"/);
+ assert.equal(a.validate(a.migrate(JSON.parse(JSON.stringify(survey)))).segments[1].panelGap,0);
+ ground.wallHeight=.8;assert.equal(a.estimate().posts,5);
+ ground.existing=true;assert.equal(a.estimate().posts,2);
+ ground.wallHeight=0;assert.equal(a.estimate().posts,3);
+ for(const invalid of [{panelType:'bad'},{panelGap:-1},{wallHeight:-.1},{panelGap:NaN},{wallHeight:'1'}])
+  assert.throws(()=>a.validate({...survey,segments:[{...raised,...invalid}]}));
+ console.log('PASS picket widths, gaps including zero, mixed wall heights, shared posts, mesh exclusions, reports and JSON');
+}
