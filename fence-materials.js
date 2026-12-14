@@ -9,7 +9,7 @@ function validateSection(e){
  if(gate&&e.wallHeight)throw Error('既有牆高只適用於圍籬');
  if(e.panelType&&(e.meshOnly||gate))throw Error('柵欄只適用於圍籬');
  if(e.panelGap!==undefined&&(!Number.isFinite(e.panelGap)||e.panelGap<0||e.panelGap>100))throw Error('板間淨距請填 0 至 100 cm');
- if(e.wallHeight!==undefined&&(!Number.isFinite(e.wallHeight)||e.wallHeight<0||e.wallHeight>100))throw Error('既有擋土牆高度請填 0 至 100 m');
+ if(e.wallHeight!==undefined&&(!Number.isFinite(e.wallHeight)||e.wallHeight<0||e.wallHeight>100))throw Error('既有擋土牆高度請填 0 至 10000 cm');
 }
 function panelInfo(e){
  if(!e.panelType)return null;
@@ -23,9 +23,12 @@ function boardLayout(e,span){
  const clear=Math.max(0,span-e.postDia/1000),count=Math.max(0,Math.floor((clear-width+1e-9)/pitch)+1);
  return {count,width,pitch,start:(span-width-(count-1)*pitch)/2};
 }
-const names={through:'橫通管夾',tail:'尾管夾',ring:'環帽',link:'結合片',corner:'轉角配件',band:'束夾',rubberCap:'橡膠管帽',galvanizedCap:'鍍鋅管帽'};
+const names={through:'橫通管夾',tail:'尾管夾',ring:'環帽',link:'結合片',corner:'轉角配件',band:'束夾',rubberCap:'橡膠管帽',galvanizedCap:'鍍鋅管帽',stainlessCap:'不鏽鋼管帽'};
 const meshFixNames={wire:'白鐵線固定',band:'束夾固定',plate:'白鐵片固定'};
-const capNames={rubber:names.rubberCap,galvanized:names.galvanizedCap,ring:names.ring};
+const capKeys={rubber:'rubberCap',galvanized:'galvanizedCap',stainless:'stainlessCap',ring:'ring'};
+const capNames=Object.fromEntries(Object.entries(capKeys).map(([type,key])=>[type,names[key]]));
+// Store geometry in metres and convert only at the display boundary.
+const toCm=metres=>Number((metres*100).toFixed(3));
 const ringTop=e=>(e.postCap||e.topFix)==='ring';
 const length=(e,s)=>Math.hypot(s.nodes[e.b].x-s.nodes[e.a].x,s.nodes[e.b].z-s.nodes[e.a].z);
 const spans=(L,p)=>Math.max(1,Math.ceil((L-1e-8)/p));
@@ -62,7 +65,7 @@ function meshFittings(s,key,auto){
  auto.ring=0;
  for(const [k,cap] of capPosts){
   if(existingPosts.has(k))continue;
-  auto[cap==='ring'?'ring':cap==='rubber'?'rubberCap':'galvanizedCap']++;
+  auto[capKeys[cap]]++;
  }
  for(const count of bandPosts.values())auto.band+=count;
 }
@@ -109,5 +112,5 @@ function gateTopFillInfo(s,e){
  if(e.existing||!ref||ref.height<=e.height+.005)return null;
  return {mode:'auto',bottom:e.height,top:ref.height,fillHeight:Number((ref.height-e.height).toFixed(3)),ref};
 }
-const api={panelInfo,boardLayout,validateSection,railGroups,accessoryCount,names,capNames,meshFixNames,gateTopFillInfo};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
+const api={toCm,panelInfo,boardLayout,validateSection,railGroups,accessoryCount,names,capNames,meshFixNames,gateTopFillInfo};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
 })(globalThis);

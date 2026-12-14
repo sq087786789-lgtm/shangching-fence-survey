@@ -27,7 +27,7 @@ function model(s,internal=false){
  if(boardLength&&priced)notices.push('柵欄板材費未計入本單，須另行報價。');
  for(const [i,e]of s.segments.entries()){
   if(!e.wallHeight&&!e.panelType)continue;
-  const detail=[e.panelType?materials.panelInfo(e).label:'',e.wallHeight?'既有擋土牆高 '+num(e.wallHeight)+' m，圍籬頂端離地 '+num(e.wallHeight+e.height)+' m':''].filter(Boolean);
+  const detail=[e.panelType?materials.panelInfo(e).label:'',e.wallHeight?'既有擋土牆高 '+materials.toCm(e.wallHeight)+' cm，圍籬頂端離地 '+materials.toCm(e.wallHeight+e.height)+' cm':''].filter(Boolean);
   notices.push('第 '+(i+1)+' 段：'+detail.join('；'));
  }
  const short=s.segments.map((e,i)=>({e,i,top:e.type==='gate'?materials.gateTopFillInfo?.(s.design,s.design.edges[i])?.top??e.height:e.height})).filter(({e,top})=>!e.existing&&!e.meshOnly&&e.postLength!=null&&e.postLength-(e.base==='plate'?0:e.depth)<Math.max(e.height,top)-.001);if(short.length)notices.push('第 '+short.map(({i})=>i+1).join('、')+' 段：立柱地上長度低於圍籬／門高，請確認管長、埋深與高度。');

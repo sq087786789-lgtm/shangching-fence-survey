@@ -315,7 +315,12 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  assert.equal(model.materials.filter(r=>r.name.startsWith('立柱 ')).reduce((n,r)=>n+r.qty,0),6);
  const drawings=report.drawings(model.design,true);
  assert.equal(drawings.length,2);
- assert.match(drawings[0].svg,/data-retaining-wall/);assert.match(drawings[0].svg,/圍籬頂端離地 2.3 m/);
+ assert.match(drawings[0].svg,/data-retaining-wall/);assert.match(drawings[0].svg,/既有擋土牆高 80 cm｜圍籬頂端離地 230 cm/);
+ assert.match(drawings[0].svg,/牆高 80 cm/);
+ assert.ok(model.notices.some(t=>t.includes('既有擋土牆高 80 cm，圍籬頂端離地 230 cm')));
+ assert.equal(model.design.edges[0].wallHeight,.8);
+ assert.equal(m.toCm(.29),29);
+ assert.match(vm.runInContext('segmentSpecs(data.segments[0])',context),/擋土牆離地高度 cm[^<]*<input data-key="wallHeight" value="80"/);
  assert.match(drawings[0].svg,/data-board="wave"/);assert.match(drawings[1].svg,/data-board="wood"/);
  assert.match(drawings[1].svg,/間隙 0 cm/);
  assert.doesNotMatch(drawings[1].svg,/data-retaining-wall|data-mesh="true"|data-mounted="band"/);

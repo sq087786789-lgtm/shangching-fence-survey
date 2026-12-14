@@ -1,4 +1,12 @@
 # 圍籬工作室交接紀錄
+## 2026-12-14 擋土牆改用公分、新增不鏽鋼管帽
+
+- 以 ddf3af7 為起點。本機已修改，正式部署須另經確認。若需還原可單獨 revert 本次提交，不改客戶資料。
+- 勘查表、工作室、平面／立體標示、CAD、確認單與工作室 CSV 的既有牆高及相關頂端離地標示改為 cm。牆高欄可輸入 0～10000 cm，0 無牆。沿用 v1 的 wallHeight 公尺儲存及幾何，不做資料遷移，輸入 80 仍存 0.8。下方舊交接所述公尺輸入已更新。圍籬本體高度與基礎等其他欄位維持原單位。
+- 管帽種類增加不鏽鋼管帽（postCap 為 stainless，配件鍵 stainlessCap，單價鍵 part_stainlessCap）。獨立計數、手動增減、輸出開關與報價，未填單價為 0。沿用通用管帽參照圖 cap.jpg 及既有共柱規則，環帽優先，既有或只裝網不自動新增管帽。
+- 理解方法沿用上次白名單結構與交接，用 rg 精確查 wallHeight、galvanizedCap、postCap 的顯示、驗證與數量流向，局部讀碼核對，未重新打包整案分析。更新 material-test.cjs、fitting-library-test.cjs、test.cjs 與資源版本 wall-cm-cap-1。
+- 驗證包含 node --check app.js、node test.cjs（49 項 PASS）、node drive-test.cjs（模擬）、git diff --check、node build-handoff.cjs。隔離 Chrome 用合成案檢查 80 cm 重載、立柱共 6 支及不鏽鋼管帽 6 個、JSON 公尺值、CSV、CAD 與 PNG／PDF 下載。390 px 勘查表測 65 cm 同步至 iframe 及改回 0。未使用實際雲端帳號或實體手機。
+
 ## 2026-12-14 柵欄圍籬與分段既有擋土牆
 
 - 本次以本機 main 的 c8e4741 為起點。修改勘查表 index.html、app.js 及工作室 studio.html，共用 fence-materials.js、reference-drawing.js、confirmation.js。未改舊版工具、正式資料、價格表或雲端設定。使用者已確認上線，功能提交 76adcbf 已推送至 main。若要回復，先確認後再 revert 76adcbf，保留後續交接並重建 AI 索引。

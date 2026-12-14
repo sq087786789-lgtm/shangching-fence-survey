@@ -51,7 +51,16 @@ console.log('PASS span quantity 12/3×2=8, per-segment rounding and spec groups,
  assert.equal(restored.segments[0].postCap,'ring');
  assert.throws(()=>api.validate({...job,accessoryAdjustments:{band:1.5}}));
  delete job.accessoryAdjustments;
- for(const [postCap,key] of [['rubber','rubberCap'],['galvanized','galvanizedCap']]){
+ segment.postCap='stainless';job.accessoryAdjustments={stainlessCap:1};
+ assert.match(api.segmentSpecs(segment),/不鏽鋼管帽/);
+ assert.equal(api.validate(api.migrate(JSON.parse(JSON.stringify(job)))).segments[0].postCap,'stainless');
+ const capLine=api.lines().find(l=>l.key==='part_stainlessCap');
+ assert.equal(capLine.name,'不鏽鋼管帽');assert.equal(capLine.qty,8);assert.equal(capLine.rate,0);
+ assert.equal(part(api.design(),'galvanizedCap'),0);
+ assert.equal(report.model({...job,design:api.design()}).materials.find(r=>r.name==='不鏽鋼管帽').qty,8);
+ for(const flag of ['existing','meshOnly']){segment[flag]=true;assert.equal(part(api.design(),'stainlessCap'),1);segment[flag]=false;}
+ delete job.accessoryAdjustments;
+ for(const [postCap,key] of [['rubber','rubberCap'],['stainless','stainlessCap'],['galvanized','galvanizedCap']]){
   segment.postCap=postCap;d=api.design();
   assert.equal(part(d,key),7);assert.equal(part(d,'ring'),0);assert.equal(part(d,'link'),0);
   assert.match(report.build({...job,design:d}),new RegExp('data-mounted="'+postCap+'-cap"'));
