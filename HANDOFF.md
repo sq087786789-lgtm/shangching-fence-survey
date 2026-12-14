@@ -1,4 +1,10 @@
 # 圍籬工作室交接紀錄
+## 2026-12-14 正式發布交接｜牆寬、板材訂料、共柱高度
+
+- 使用者已確認兩筆一起上傳。下方本機待確認紀錄為提交當時的狀態。GitHub 專案 sq087786789-lgtm/shangching-fence-survey，main 從 651325e 更新，功能提交依序 be5462c、81516d8，本節僅更新交接與索引。勘查入口 index.html，工作室 studio.html。
+- 發布前用 Git 核對遠端與兩筆差異，沿用上節程式定位及隔離 Chrome 驗證，無新增功能修改。重跑 node --check app.js、node test.cjs（53 PASS）、node drive-test.cjs 模擬與 1000 組混合板長試算通過。Run-LocalChecks.cmd 及 work 測試檔不隨版上傳。
+- 核驗正式站時比對 Pages 檔案與 main，確認板材試算、牆寬快選與不同工法共柱齊平。若需回復整批功能，以新提交按相反順序還原兩筆功能並重建交接索引，保留歷史及客戶資料。
+
 ## 2026-12-14 柵欄訂料試算與底板接埋入共柱修正
 
 - 接續 be5462c 的逐段牆寬，本次僅本機修改。兩筆均待使用者確認後推送至 shangching-fence-survey main，部署前重新核對遠端。若需回復本次，revert 本節提交，保留牆寬，再重建 AI 索引。舊工具未動。
