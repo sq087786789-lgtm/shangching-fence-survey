@@ -1,4 +1,11 @@
 # 圍籬工作室交接紀錄
+## 2026-12-14 僅修正「目前畫面 PDF」比例和畫質
+
+- 使用者確認完成後直接上傳本專案。本次發布包含前一筆 988389e 的牆高公分與不鏽鋼管帽，及本節修正，起點為 ddf3af7。如需單獨回復 PDF 修正可 revert 本節提交並重建交接索引。下方「待確認」為前一筆提交時的狀態。
+- 原因為目前畫面橫圖被 PDF 寫入器強制拉成直式 A4。工作室 studio.html 的 captureCurrentViewPage 改為依畫布方向重繪 A4 300 dpi（3508 × 2480 或 2480 × 3508），保留視角、平移和縮放，統一縮放倍率，不拉伸，過長的頁首和配件列避免重疊。studio-output.js 僅對目前畫面使用 JPEG 0.98，confirmation.js 的 pdfFromJpegs 只在 currentView 選項啟用時等比置中、依畫布方向設定紙張。一般提案、線稿、勘查確認單維持原輸出方式。仍是點陣 PDF。
+- 理解方式以 rg 追蹤 viewPdf → captureCurrentViewPage → openViewPdf → packSource → pdfFromJpegs 並局部讀碼。PDF 技能搭配 Poppler 重現舊版拉高，隔離 Chrome 合成案下載橫式 3D、平面圖與 390 px 手機版直式 3D 共三份，逐份核對影像大小和 MediaBox、匯出前後相機與設計狀態，轉 PNG 目視檢查。未測實體手機或紙本印刷。
+- 驗證 node --check app.js、confirmation.js 和 studio-output.js，node test.cjs（50 項 PASS，含新版比例及原 CAD 變換）、node drive-test.cjs（模擬）、git diff --check、node build-handoff.cjs。正式站驗收時確認工作室載入 view-print-1 版的兩個腳本，並核對 Pages 靜態檔雜湊。
+
 ## 2026-12-14 擋土牆改用公分、新增不鏽鋼管帽
 
 - 以 ddf3af7 為起點。本機已修改，正式部署須另經確認。若需還原可單獨 revert 本次提交，不改客戶資料。

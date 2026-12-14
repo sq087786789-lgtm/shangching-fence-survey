@@ -52,10 +52,10 @@ module.exports=(async()=>{
  if(prevLib===undefined)delete globalThis.sqFittingLibrary;else globalThis.sqFittingLibrary=prevLib;
  // Current-view 3D PDF export preserves exact camera (no fit()), bypasses low-res compression, and outputs a full-res single-page PDF.
  const viewPage=canvas();viewPage.width=2240;viewPage.height=1584;
- let compressCalled=0,pdfDims=null;
+ let compressCalled=0,pdfDims=null,viewOptions=null;
  const prevComp=scope.sqOutputCompression;
  scope.sqOutputCompression={encode:()=>{compressCalled++;return {width:1120,height:792,jpeg:'data:image/jpeg;base64,YQ==',png:'data:image/png;base64,YQ=='};},file:()=>new File(['a'],'a.jpg',{type:'image/jpeg'})};
- const hiResUI=scope.module.exports.start({capture:()=>({...model,rows:['規格']}),pdfFromJpegs:(images,w,h)=>{pdfDims=[w,h];return new Blob(['%PDF-1.4']);},notice:t=>notices.push(t)});
+ const hiResUI=scope.module.exports.start({capture:()=>({...model,rows:['規格']}),pdfFromJpegs:(images,w,h,options)=>{viewOptions=options;pdfDims=[w,h];return new Blob(['%PDF-1.4']);},notice:t=>notices.push(t)});
  const dlBefore=downloads.length;
  hiResUI.openViewPdf(viewPage,'放大3D測試',node('viewPdf'));
  assert.equal(compressCalled,0,'current-view 3D PDF must not be downscaled by sqOutputCompression');
@@ -63,5 +63,19 @@ module.exports=(async()=>{
  assert.equal(downloads.length,dlBefore+1);assert.match(downloads.at(-1).download,/3D畫面\.pdf$/);
  assert.equal(viewPage._hasInlineFittings,true);
  assert.equal(nodes.studioOutputTitle.textContent,'目前 3D 畫面');
+ assert.equal(viewOptions.currentView,true);
+ const {pdfFromJpegs}=require('./confirmation.js');
+ const fakeImage=[new Uint8Array([255,216,255,217])];
+ for(const [width,height] of [[3508,2480],[2480,3508],[2240,1584]]){
+  const pdf=await pdfFromJpegs(fakeImage,width,height,viewOptions).text();
+  const [pw,ph]=width>height?[841.89,595.28]:[595.28,841.89];
+  assert.ok(pdf.includes('/MediaBox [0 0 '+pw+' '+ph+']'));
+  const [w,h,dx,dy]=pdf.match(/([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm/).slice(1).map(Number);
+  assert.ok(Math.abs(w/h-width/height)<1e-6,'view must not stretch');
+  assert.ok(dx>=0&&dy>=0&&Math.abs(w+2*dx-pw)<.001&&Math.abs(h+2*dy-ph)<.001,'centred without cropping');
+ }
+ const legacyPdf=await pdfFromJpegs(fakeImage,2240,3168).text();
+ assert.ok(legacyPdf.includes('595.28 0 0 841.89 0 0 cm'),'unchanged CAD placement');
+ console.log('PASS current-view A4 orientation and aspect ratio, centred landscape and portrait, unchanged CAD transform');
  if(prevComp===undefined)delete scope.sqOutputCompression;else scope.sqOutputCompression=prevComp;
  console.log('PASS linework fitted page, single-row inline fittings, all-specs CAD, current-view 3D PDF, selected-source PDF name/return, latest raster revision and cleanup; studio paginated PNG/PDF, immediate image share, native PDF route, unsupported/cancelled sharing fallback, invalid capture guard and camera/canvas restoration on success/error');})();

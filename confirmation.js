@@ -62,11 +62,17 @@ async function renderPages(m,{createCanvas=()=>document.createElement('canvas'),
 
  finish();for(const page of root.sqFittingLibrary?.overviewPages?.({title:m.project.name,createCanvas})||[])pages.push(root.sqOutputCompression?root.sqOutputCompression.encode(page):{png:page.toDataURL('image/png'),jpeg:page.toDataURL('image/jpeg',.92)});return pages;
 }
-function pdfFromJpegs(images,width=1120,height=1584){
+function pdfFromJpegs(images,width=1120,height=1584,{currentView=false}={}){
+ // Only the current viewport chooses orientation. Keep existing report/CAD placement.
+ const landscape=currentView&&width>height;
+ const paperW=landscape?841.89:595.28,paperH=landscape?595.28:841.89;
+ const factor=Math.min(paperW/width,paperH/height);
+ const drawW=currentView?width*factor:paperW,drawH=currentView?height*factor:paperH;
+ const transform=[drawW,0,0,drawH,(paperW-drawW)/2,(paperH-drawH)/2].map(n=>Number(n.toFixed(5))).join(' ');
  const enc=new TextEncoder(),parts=[],offsets=[0];let length=0;const put=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);length+=b.length};
  const obj=(id,body)=>{offsets[id]=length;put(id+' 0 obj\n');put(body);put('\nendobj\n')};
  put('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,'<< /Type /Pages /Count '+images.length+' /Kids ['+images.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>');
- for(const [i,jpeg]of images.entries()){const page=3+i*3,im=page+1,stream=page+2;obj(page,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Img ${im} 0 R >> >> /Contents ${stream} 0 R >>`);offsets[im]=length;put(`${im} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);put(jpeg);put('\nendstream\nendobj\n');const commands='q\n595.28 0 0 841.89 0 0 cm\n/Img Do\nQ\n';obj(stream,`<< /Length ${enc.encode(commands).length} >>\nstream\n${commands}endstream`)}
+ for(const [i,jpeg]of images.entries()){const page=3+i*3,im=page+1,stream=page+2;obj(page,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${paperW} ${paperH}] /Resources << /XObject << /Img ${im} 0 R >> >> /Contents ${stream} 0 R >>`);offsets[im]=length;put(`${im} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);put(jpeg);put('\nendstream\nendobj\n');const commands='q\n'+transform+' cm\n/Img Do\nQ\n';obj(stream,`<< /Length ${enc.encode(commands).length} >>\nstream\n${commands}endstream`)}
  const count=2+images.length*3,start=length;put('xref\n0 '+(count+1)+'\n0000000000 65535 f \n');for(let i=1;i<=count;i++)put(String(offsets[i]).padStart(10,'0')+' 00000 n \n');put(`trailer\n<< /Size ${count+1} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF`);return new Blob(parts,{type:'application/pdf'});
 }
 if(typeof module==='object'&&module.exports)module.exports={build,model,drawings,pdfFromJpegs,renderPages};
