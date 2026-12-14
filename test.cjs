@@ -417,3 +417,32 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  }
  console.log('PASS shared post above-ground length at mixed plate and buried corners, in either order');
 }
+
+{
+ const job=a.blankDesign();a.set(job);
+ const e=job.segments[0];Object.assign(e,{length:156,spacing:2,railCount:2});
+ assert.equal(e.mesh,57);assert.equal(e.meshChoice,'2英吋／57mm');
+ assert.equal(vm.runInContext('sample().edges[0].mesh',studioContext),57);
+ const before=(html,x,y)=>assert.ok(html.indexOf(x)>=0&&html.indexOf(x)<html.indexOf(y),x+' before '+y);
+ before(studio,'id="base"','id="basePreset"');
+ for(const id of ['basePreset','baseSize','depth'])before(studio,'id="'+id+'"','id="postLength"');
+ mobile.setFoundation(e,'plate');
+ const fields=vm.runInContext('segmentSpecs(data.segments[0])',context);
+ before(fields,'data-key="base"','data-pipe="baseSize"');before(fields,'data-pipe="baseSize"','data-key="postLength"');
+ for(const size of [12,15,17.5]){
+  e.baseSize=size;
+  const d=a.design();report.validate(d);
+  assert.equal(d.edges[0].basePreset,size===17.5?'custom':String(size));
+  assert.equal(d.edges[0].baseSize,size);
+  assert.ok(confirmation.model({...job,design:d}).methods.some(t=>t.includes('底板 '+size+' × '+size+' cm')));
+  const table=report.customerReport(d);
+  assert.equal(table.rows[0][table.columns.indexOf('橫桿合計(支)')],156);
+  for(const allSpecs of [false,true]){
+   const svg=studioContext.window.cadTest(d,0,{front:true,plan:false,allSpecs});
+   assert.doesNotMatch(svg,/data-spec-field="railPieces"|橫桿合計|156 支/);
+   assert.match(svg,/data-spec-field="railCount"/);assert.match(svg,/2英吋／57mm/);
+  }
+ }
+ e.baseSize=101;assert.throws(()=>a.validate(job),/底板/);
+ console.log('PASS foundation before post length, plate presets and custom size, 57mm default and CAD-only rail total omission');
+}

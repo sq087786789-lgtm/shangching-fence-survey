@@ -1,4 +1,12 @@
 # 圍籬工作室交接紀錄
+## 2026-12-14 固定方式與底板尺寸提前、網目預設 57 mm、線稿隱藏橫桿支數
+
+- 起點為已發布的 fab9916。本次在本機完成，尚未推送。上傳前須確認本次發布並重新核對遠端。可 revert 本節提交後執行 node build-handoff.cjs 回復。
+- 工作室「管材與固定」及勘查表先選固定方式，底板固定時先選正方形底板再填柱長，圍籬埋入時先選深度。工作室沿用原有欄位。勘查表原來帶入 15 cm，現可選 12／15 cm 或自訂 5 至 100 cm，選填 baseSize 隨段落保存，未填仍用 15。勘查轉工作室會產生對應 basePreset，確認單工法及分圖區分尺寸。價格計算不變。
+- 新案 seg 和 defaults 網目 57 mm，既有 50 mm、自訂值和延伸段的規格繼承不變。reference-drawing.js 的 specGroups 排除 railPieces，單段與全案線稿保留排數、管長與其他規格。工作室匯出規格、材料及報價仍有支數。快取標記 post-order-57。
+- 程式理解沿用已定位的檔案，以 rg 搜尋 postBaseField、postLengthLabel、meshChoice、railPieces，局部核對 studio.html、app.js、reference-drawing.js、confirmation.js 與測試來源，沒有重新打包作查詢。
+- 驗證 node --check app.js、confirmation.js、reference-drawing.js，node test.cjs（54 PASS）、node drive-test.cjs 模擬及 git diff --check。隔離 Chrome 桌機與手機寬 390 px 使用合成案驗證欄位順序、固定工法切換、12／15 與自訂尺寸、57 預設及重載保留 50。156 m、柱距 2 m、2 排時兩種線稿均無 156 支，規格匯出仍計 156 支。未操作正式站或客戶案件。
+
 ## 2026-12-14 正式發布交接｜牆寬、板材訂料、共柱高度
 
 - 使用者已確認兩筆一起上傳。下方本機待確認紀錄為提交當時的狀態。GitHub 專案 sq087786789-lgtm/shangching-fence-survey，main 從 651325e 更新，功能提交依序 be5462c、81516d8，本節僅更新交接與索引。勘查入口 index.html，工作室 studio.html。
