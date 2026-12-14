@@ -357,3 +357,63 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
   assert.throws(()=>a.validate({...survey,segments:[{...raised,...invalid}]}));
  console.log('PASS picket widths, gaps including zero, mixed wall heights, shared posts, mesh exclusions, reports and JSON');
 }
+
+{
+ const m=require('./fence-materials.js'),confirmation=require('./confirmation.js');
+ const survey=a.fresh();survey.segments.pop();a.set(survey);
+ const [wave,wood]=survey.segments;
+ for(const e of survey.segments)Object.assign(e,{length:4,height:1.5,turn:0,spacing:2,postDia:48.6,panelGap:3});
+ Object.assign(wave,{panelType:'wave',wallHeight:.8});wood.panelType='wood';
+ const initial=a.estimate().boardOrder;
+ assert.equal(initial.kerfMm,3);
+ assert.deepEqual([initial.runs[0].bays,initial.runs[0].perBay,initial.wavePieces,initial.runs[0].feet,initial.waveFeet],[2,13,26,5,130]);
+ assert.deepEqual([initial.woodPieces,initial.stock,initial.plan[0].offcutCm],[38,19,63.4]);
+ assert.equal(m.boardRun({...wave,height:1.515}).feet,5);
+ assert.equal(m.boardRun({...wave,height:1.516}).feet,6);
+ assert.match(m.boardOrderRows(initial).flat().join(' '),/原板 19 片，每片裁 150 cm × 2/);
+ const snapshot={...survey,design:a.design(),quoteLines:a.lines(),quoteSummary:a.quote()};
+ const customer=confirmation.model(snapshot);
+ assert.ok(customer.materials.some(x=>x.unit==='片'&&x.qty===26));
+ assert.ok(!customer.notices.join('').includes('鋸縫'));
+ assert.match(confirmation.model(snapshot,true).notices.join(' '),/鋸縫 3 mm/);
+ assert.match(report.csv(a.design()),/柵欄訂料試算/);
+ assert.doesNotMatch(report.csv({...a.design(),outputFields:{boardOrder:false,panelPieces:false}}),/柵欄訂料試算|柵欄成品/);
+ wood.height=1.82;
+ assert.equal(a.estimate().boardOrder.stock,38);
+ const quoteBefore=a.quote();survey.boardKerfMm=0;
+ assert.equal(a.estimate().boardOrder.stock,19);
+ assert.deepEqual(a.quote(),quoteBefore);
+ assert.equal(a.validate(a.migrate(JSON.parse(JSON.stringify(survey)))).boardKerfMm,0);
+ for(const invalid of [-1,NaN,'3',null,101,0.03])assert.throws(()=>m.validateKerf(invalid));
+ survey.boardKerfMm=3;wave.panelType='wood';wave.height=2;wood.height=1.6;
+ const mixed=a.estimate().boardOrder;
+ assert.equal(mixed.stock,38);
+ assert.deepEqual(mixed.plan,[{qty:38,cuts:[{height:200,n:1},{height:160,n:1}],offcutCm:3.4}]);
+ wood.height=1.64;assert.equal(a.estimate().boardOrder.stock,38+19); // 200 and 164 cannot share, but two 164s still fit.
+ wood.height=1.637;assert.equal(a.estimate().boardOrder.stock,38);
+ wave.existing=true;wood.height=3.64;
+ assert.equal(a.estimate().boardOrder.woodPieces,38);
+ assert.equal(a.estimate().boardOrder.stock,38);
+ wood.height=3.65;const over=a.estimate().boardOrder;
+ assert.equal(over.stock,0);assert.match(over.warnings[0],/另訂長料/);
+ assert.equal(m.boardRun({...wood,meshOnly:true}),null);
+ assert.equal(m.boardRun({...wood,type:'gate'}),null);
+ console.log('PASS board ordering by span, per-piece Taiwan feet, shared stock, kerf, overlength, exports and exclusions');
+}
+{
+ const above=vm.runInContext('postAbove',studioContext);
+ const plate={base:'plate',depth:0,postLength:1.8},direct={base:'direct',depth:.5,postLength:2.3};
+ const buried={base:'buried',depth:.3,postLength:2.1};
+ for(const [first,second] of [[plate,direct],[direct,plate],[plate,buried],[buried,direct],[direct,buried]]){
+  const edges=[first,second].map((f,i)=>({...f,a:i,b:i+1,style:'clamp',panelType:'wood',height:1.8,spacing:2,postDia:48.6}));
+  const drawing={nodes:[{x:0,z:0},{x:4,z:0},{x:4,z:4}],edges};
+  const before=JSON.stringify(drawing),posts=studioContext.meshChecks.posts(drawing);
+  assert.equal(posts.length,5);
+  assert.ok(posts.every(({e})=>Math.abs(above(e)-1.8)<1e-8));
+  assert.equal(JSON.stringify(drawing),before);
+  edges[1].postLength+=.1;
+  const joint=studioContext.meshChecks.posts(drawing).find(({p})=>p.x===4&&p.z===0);
+  assert.ok(Math.abs(above(joint.e)-1.9)<1e-8);
+ }
+ console.log('PASS shared post above-ground length at mixed plate and buried corners, in either order');
+}

@@ -58,7 +58,7 @@ function gateTopFillInfo(s,e){
  return {mode:'auto',bottom:e.height,top:ref.height,fillHeight:Number((ref.height-e.height).toFixed(3)),ref};
 }
 function specGroups(s,e,entries){
- const groups=[{title:e.style==='gate'?'門片':e.panelType?'柵欄圍籬':'菱形網',keys:['panelType','panelSize','panelGap','style','length','gateWidth','height','gateHeight','gateTopFill','mesh','wire','meshMat','meshColor']},{title:e.style==='gate'?'門柱':e.meshOnly?'既有立柱':'立柱',keys:['gatePostKind','postDia','gatePostDia','thickness','gatePostThickness','postLength','gatePostLength','spacing','postAbove','depth','postCap']},{title:e.style==='gate'?'門框':'橫桿',keys:['gateFrameKind','railMaterial','railShape','railDia','railThickness','gateFinish','gateFinishColor','railCount','railLength','railPieces','topFix']},{title:'工法',keys:['wallHeight','wallWidth','base','meshFix','gateFoundationNote','baseSize','material']}],items=entries.map(item=>({...item}));
+ const groups=[{title:e.style==='gate'?'門片':e.panelType?'柵欄圍籬':'菱形網',keys:['panelType','panelSize','panelGap','panelPieces','style','length','gateWidth','height','gateHeight','gateTopFill','mesh','wire','meshMat','meshColor']},{title:e.style==='gate'?'門柱':e.meshOnly?'既有立柱':'立柱',keys:['gatePostKind','postDia','gatePostDia','thickness','gatePostThickness','postLength','gatePostLength','spacing','postAbove','depth','postCap']},{title:e.style==='gate'?'門框':'橫桿',keys:['gateFrameKind','railMaterial','railShape','railDia','railThickness','gateFinish','gateFinishColor','railCount','railLength','railPieces','topFix']},{title:'工法',keys:['wallHeight','wallWidth','base','meshFix','gateFoundationNote','baseSize','material']}],items=entries.map(item=>({...item}));
  const pipeLength=items.find(item=>['postLength','gatePostLength'].includes(item.key));if(pipeLength&&outputEnabled(s,'depth')){const depth=e.base==='plate'?0:e.depth;items.push({key:'postAbove',label:e.wallHeight?'牆頂上':'土面上',value:Number((e.postLength-depth).toFixed(3))+' m'});const buried=items.find(item=>item.key==='depth');if(buried){buried.label=e.wallHeight?'埋入':'入土';buried.value=Number((depth*100).toFixed(1))+' cm';}else if(e.base==='plate')items.push({key:'depth',label:e.wallHeight?'埋入':'入土',value:'0 cm'});}
  const known=new Set(groups.flatMap(g=>g.keys));for(const item of items){item.label={postLength:'管長',gatePostLength:'管長',spacing:'間距'}[item.key]||item.label;if(!known.has(item.key))groups[3].keys.push(item.key);}
  for(const g of groups)g.items=g.keys.flatMap(key=>items.filter(item=>item.key===key));return groups.filter(g=>g.items.length);
@@ -271,14 +271,14 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
    for(const [ri,edgeIdx]of rowIndices.entries()){
     const segEdge=s.edges[edgeIdx];if(!segEdge)continue;
     const row=report.rows[ri]||[],specs=(report.displayRows?.[ri]||row.flatMap((value,i)=>value===''?[]:[{key:'column'+i,label:report.columns[i],value}])).filter(item=>item.key!=='railPieces');
-    const sig=segEdge.style+'|'+specs.filter(item=>item.key!=='length').map(item=>item.key+':'+item.value).join('|');
-    const segLen=length(segEdge,s);
-    if(!grouped.has(sig))grouped.set(sig,{edge:segEdge,specs:specs.map(item=>({...item})),indices:[edgeIdx],totalLength:segLen});
-    else{const g=grouped.get(sig);g.indices.push(edgeIdx);g.totalLength+=segLen;}
+    const sig=segEdge.style+'|'+specs.filter(item=>item.key!=='length'&&item.key!=='panelPieces').map(item=>item.key+':'+item.value).join('|');
+    const segLen=length(segEdge,s),pieces=parseInt(specs.find(item=>item.key==='panelPieces')?.value,10)||0;
+    if(!grouped.has(sig))grouped.set(sig,{edge:segEdge,specs:specs.map(item=>({...item})),indices:[edgeIdx],totalLength:segLen,pieces});
+    else{const g=grouped.get(sig);g.indices.push(edgeIdx);g.totalLength+=segLen;g.pieces+=pieces;}
    }
    const groupsList=[...grouped.values()];
    for(const [gi,g]of groupsList.entries()){
-    const mergedSpecs=g.specs.map(item=>item.key==='length'?{...item,value:Number(g.totalLength.toFixed(2))+' m'}:item);
+    const mergedSpecs=g.specs.map(item=>item.key==='length'?{...item,value:Number(g.totalLength.toFixed(2))+' m'}:item.key==='panelPieces'?{...item,value:g.pieces+' 片'}:item);
     const segLabel=g.indices.map(idx=>'第'+(idx+1)+'段').join('、');
     const groupTitle=(g.edge.style==='gate'?'大門規格':'圍籬規格')+'（'+segLabel+'）';
     parts.push(`<g data-all-specs-segment="${g.indices.join(',')}">`+txt(45,y+16,groupTitle,'label')+'</g>');y+=24;

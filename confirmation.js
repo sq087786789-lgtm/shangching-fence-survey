@@ -14,7 +14,11 @@ function model(s,internal=false){
  function add(name,qty,unit){if(!qty)return;const key=name+'|'+unit;if(!groups.has(key))groups.set(key,{name,qty:0,unit});groups.get(key).qty+=qty}
  for(const [i,e]of s.segments.entries()){
   if(e.existing)continue;const mesh=`${mats[e.meshMat]}菱形網，高 ${e.height}m／線徑 ${e.wire}mm／網目 ${e.meshChoice}`;
-  if(e.type==='fence'){add(e.panelType?'柵欄圍籬 '+materials.panelInfo(e).label+'，高 '+e.height+' m':mesh,e.length,'m');}
+  if(e.type==='fence'){
+   const run=materials.boardRun(e);
+   if(run)add('柵欄圍籬 '+materials.panelInfo(e).label+'，高 '+run.height+' cm',run.pieces,'片');
+   else add(mesh,e.length,'m');
+  }
   else {const topFill=materials.gateTopFillInfo?.(s.design,s.design.edges[i]);if(e.gateFinish)add('大門表面塗層：'+({none:'無',paint:'油漆',baked:'烤漆'})[e.gateFinish]+(e.gateFinish!=='none'?'／'+(e.gateFinishColor||'顏色待確認'):''),1,'組');add('門框 '+pipeSpec(e.railDia,e.railThickness,e.gateFrameMaterial??e.gatePostMaterial??e.postMaterial,e.gateFrameShape??'round'),1,'組');add(`${e.gate==='sliding'?'推拉門':(e.gate==='single'?'單開':'雙開')+'大門'}，淨開口 ${num(Math.hypot(s.design.nodes[i+1].x-s.design.nodes[i].x,s.design.nodes[i+1].z-s.design.nodes[i].z)-s.design.edges[i].postDia/1000)}m × 高 ${e.height}m${topFill?`（門上補圍籬 ${num(topFill.fillHeight)}m，平高 ${num(topFill.top)}m）`:''}`,1,'組');}
   if(e.meshOnly&&e.type==='fence')continue;const a=s.design.nodes[i],b=s.design.nodes[i+1],spans=e.type==='gate'?1:Math.ceil((e.length-1e-8)/e.spacing);
   for(let j=0;j<=spans;j++){const x=a.x+(b.x-a.x)*j/spans,z=a.z+(b.z-a.z)*j/spans,key=x.toFixed(4)+','+z.toFixed(4)+'@'+(e.wallHeight||0),dia=e.type==='gate'?s.design.edges[i].postDia:e.postDia;
@@ -24,6 +28,10 @@ function model(s,internal=false){
  for(const e of posts.values())add(`${e.type==='gate'?'門柱':'立柱'} ${pipeSpec(e.postDia,e.postThickness,e.postMaterial,e.postShape)}／管長 ${num(e.postLength??(e.height+.04+(e.base==='plate'?0:e.depth)))}m`,1,'支');
  const methods=new Map();for(const e of s.segments){if(e.existing)continue;const fix=e.type==='fence'&&!e.panelType&&e.meshFix?'／'+materials.meshFixNames[e.meshFix]:'';if(e.meshOnly&&e.type==='fence'){const key='只裝圍網，沿用既有立柱；不新增立柱、橫桿、基礎與管夾'+fix;methods.set(key,(methods.get(key)||0)+e.length);continue;}const burial=e.base==='plate'?0:e.depth,above=(e.postLength??(e.height+.04+burial))-burial;const key=`${bases[e.base]}，${e.base==='plate'?'不需埋入':'埋入 '+num(burial*100)+' 公分'}，${e.wallHeight?'牆頂上':'土面上'} ${num(above*100)} 公分／${e.type==='gate'?'門柱':`最大柱距 ${e.spacing}m、橫桿 ${e.railCount}排`}`;const method=key+fix+(e.type==='fence'&&e.postCap?'／'+materials.capNames[e.postCap]:'')+(e.type==='gate'&&e.gateFoundationNote?'；基礎工法備註：'+e.gateFoundationNote:'');methods.set(method,(methods.get(method)||0)+e.length)}
  const notices=[s.notes,...s.segments.map((e,i)=>e.existing?'第 '+(i+1)+' 段：既有'+(e.type==='gate'?(e.gate==='sliding'?'推拉門':'大門'):'圍籬')+' '+num(e.length)+' m，不屬於本次施工'+(e.note?'；備註：'+e.note:''):e.note?'第 '+(i+1)+' 段：'+e.note:'')].filter(Boolean);const boardLength=s.segments.filter(e=>!e.existing&&e.panelType).reduce((n,e)=>n+e.length,0);
+ if(boardLength&&internal){
+  const order=materials.boardOrder(s.design);
+  notices.push('柵欄訂料試算',...order.totals,...order.warnings,...order.details);
+ }
  if(boardLength&&priced)notices.push('柵欄板材費未計入本單，須另行報價。');
  for(const [i,e]of s.segments.entries()){
   if(!e.wallHeight&&!e.panelType)continue;
