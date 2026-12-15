@@ -1,0 +1,63 @@
+<!doctype html><html lang="zh-Hant"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>橫通管夾｜單頁試切圖</title>
+<style>@page{size:A4;margin:0}body{margin:0}svg{font-family:Arial,"Microsoft JhengHei",sans-serif;display:block;width:210mm;height:296.9mm}@media screen{body{background:#edf3f4}svg{width:min(100%,830px);height:auto;background:white;margin:auto}button{display:block;margin:10px auto;background:#006c61;color:white;border:none;border-radius:7px;padding:12px 18px;font:16px system-ui;cursor:pointer}}@media print{button{display:none}}</style>
+<button onclick="window.print()">列印／另存 PDF</button>
+<svg viewBox="0 0 1000 1414" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="metal" x2="0" y2="1"><stop stop-color="#cad8df"/><stop offset=".56" stop-color="#f3f7fa"/><stop offset="1" stop-color="#dae5eb"/></linearGradient></defs><g id="main"></g></svg>
+<script src="fence-materials.js?v=bay-1"></script><script>
+const pitch=Number(new URLSearchParams(location.search).get('mm')??3000);
+const profile=sqFenceMaterials.cutProfiles.through170;
+if(!Number.isFinite(pitch)||pitch<profile.plate||pitch>6000){
+ document.body.textContent='柱距不在此管夾的試算範圍，請回到工具確認。';throw Error('Invalid pitch');
+}
+const cut=sqFenceMaterials.cutSizes({spacing:pitch/1000,length:pitch/1000,cutProfile:'through170'})[0].cut.toLocaleString('en-US');
+const ink='#172f40',sub='#496173',teal='#006c61',amber='#ae490b',gray='#98aab5',steel='#dfe7eb',light='#eef4f6',mint='#e1f4f0',warm='#fff0db';
+const t=(x,y,s,size=22,c=ink,b=500,a='middle')=>`<text x="${x}" y="${y}" font-size="${size}" font-weight="${b}" fill="${c}" text-anchor="${a}">${s}</text>`;
+const left=(x,y,s,size,c,b)=>t(x,y,s,size,c,b,'start');
+const right=(x,y,s,size,c,b)=>t(x,y,s,size,c,b,'end');
+const r=(x,y,w,h,f='white',c='none',b=2,rx=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${c}" stroke-width="${b}"/>`;
+const p=(d,c=ink,w=2,f='none',dash='')=>`<path d="${d}" stroke="${c}" stroke-width="${w}" stroke-dasharray="${dash}" fill="${f}" stroke-linejoin="round"/>`;
+const l=(x,y,u,v,c=ink,w=2,dash='')=>p('M'+x+' '+y+'L'+u+' '+v,c,w,'none',dash);
+const circle=(x,y,rad,f,c=ink,w=2.5)=>`<circle cx="${x}" cy="${y}" r="${rad}" fill="${f}" stroke="${c}" stroke-width="${w}"/>`;
+const axis=(x,y,u,v)=>l(x,y,u,v,sub,1.8,'16 6 3 6');
+const dim=(x,u,y,s,c=ink,size=22)=>l(x,y,u,y,c,1.7)+p(`M${x} ${y}l13 -4v8Z M${u} ${y}l-13 -4v8Z`,c,1,c)+t((x+u)/2,y-10,s,size,c,700);
+const ext=(x,y,v,c=gray)=>l(x,y,x,v,c,1.6);
+function bolt(x,y){
+let a=r(x-16,y-123,32,246,'#f5f8fa',ink,2.5,3);
+for(let j=-119;j<122;j+=8)a+=l(x-15,y+j,x+15,y+j-4,sub,1.4);
+for(const sign of [1,-1]){let z=y+sign*96;a+=r(x-27,z-14,54,28,steel,ink,2,5)+l(x-13,z-14,x-13,z+14)+l(x+13,z-14,x+13,z+14)}
+return a}
+function joint(){
+let a=ext(160,268,417)+ext(840,268,417)+dim(160,840,277,'夾片全長約 170',ink,25)+
+ext(316,327,481,amber)+ext(684,327,481,amber)+dim(316,684,336,'螺絲外側間距約 92',amber,23)+
+ext(500,356,403)+dim(316,500,383,'約 46',amber,22)+dim(500,684,383,'約 46',amber,22);
+a+=r(60,449,240,132,mint,teal,3)+r(700,449,240,132,mint,teal,3)+r(300,449,16,132,'#ffcf8c')+r(684,449,16,132,'#ffcf8c');
+a+=bolt(332,515)+bolt(668,515)+circle(500,515,110,steel)+circle(500,515,101,'white')+circle(500,515,91,'white');
+for(let sign of [-1,1])a+=`<g transform="translate(500 515) scale(1 ${sign})">`+p('M-340 34 H-110 C-84 34 -80 110 0 110 S84 34 110 34 H340 V83 H126 C78 83 64 120 0 120 S-78 83 -126 83 H-340Z',ink,3,'url(#metal)')+'</g>';
+a+=axis(43,515,957,515)+axis(500,345,500,646);
+for(let x of [300,700])a+=l(x,442,x,590,teal,4,'9 4');
+for(let x of [316,684])a+=l(x,474,x,556,amber,4);
+a+=t(500,498,'柱心',23,ink,700)+t(169,503,'左側橫管',21,teal,700)+t(831,503,'右側橫管',21,teal,700);
+for(let x of [160,300,700,840])a+=ext(x,603,670,teal);
+a+=dim(160,300,658,'伸入約 35',teal,21)+dim(700,840,658,'伸入約 35',teal,21);
+a+=p('M308 545 V688 H205',amber,2)+p('M692 545 V688 H795',amber,2)+circle(308,545,4,amber,amber)+circle(692,545,4,amber,amber)+right(194,695,'預留 4',24,amber,700)+left(806,695,'預留 4',24,amber,700);
+return a+t(500,691,'綠虛線為管端',20,teal,700)}
+function bay(){
+let a=ext(116,862,966)+ext(884,862,966)+dim(116,884,871,'柱心到柱心 '+pitch.toLocaleString('en-US',{maximumFractionDigits:1}),ink,28);
+a+=r(216,942,568,54,mint,teal,2.5)+r(208,942,8,54,'#ffca88')+r(784,942,8,54,'#ffca88');
+for(const x of [116,884]){a+=circle(x,969,57,steel)+circle(x,969,49,'white')+circle(x,969,43,'white')+axis(x,895,x,1040)+axis(x-57,969,x+57,969);
+let flip=x===116?1:-1;
+a+='<g transform="translate('+x+' 969) scale('+flip+' 1)">'+r(76,-56,16,112,steel,ink,2,3)+r(69,-51,30,11,steel,ink,2,2)+r(69,40,30,11,steel,ink,2,2)+p('M48 -19H170V-38H39ZM48 19H170V38H39Z',ink,2,steel)+l(92,-18,92,18,amber,3)+l(100,-29,100,29,teal,3,'6 3')+'</g>'}
+a+=p('M474 932L462 965L486 973L474 1006 M496 932L484 965L508 973L496 1006','white',14)+p('M474 932L462 965L486 973L474 1006 M496 932L484 965L508 973L496 1006',ink,2.2);
+a+=ext(216,1012,1082,teal)+ext(784,1012,1082,teal)+ext(116,1045,1082)+ext(884,1045,1082);
+return a+dim(116,216,1072,'50',amber)+dim(216,784,1072,'橫管切長 '+cut,teal,26)+dim(784,884,1072,'50',amber)}
+
+document.getElementById('main').innerHTML=
+left(58,78,'上慶企業社',24,teal,700)+right(942,78,'單位  mm',22,sub,600)+l(58,104,942,104,ink,2)+
+left(56,178,'橫通管夾',48,ink,700)+left(59,227,'橫管試切圖',29,sub,600)+
+right(677,207,'試切',30,teal,700)+right(942,214,cut,cut.length>5?65:91,teal,700)+
+r(58,273,884,2,'#d1dee2')+
+'<g transform="translate(0 -510)">'+bay()+'</g>'+
+r(58,609,884,76,'#e5f4f1','none',0,8)+t(500,658,'每端扣 50 ＝ 螺絲占位 46 ＋ 預留 4',29,teal,700)+
+left(58,763,'管夾俯視圖',30,ink,700)+right(942,763,'左右對稱試算',22,sub,500)+
+'<g transform="translate(0 557)">'+joint()+'</g>'+
+l(58,1291,942,1291,gray,1.4)+t(500,1352,'先試裝一支，確認兩端留縫與夾持長度後再批量裁切。',24,ink,600)
+</script></html>

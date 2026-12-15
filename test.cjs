@@ -446,3 +446,48 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  e.baseSize=101;assert.throws(()=>a.validate(job),/底板/);
  console.log('PASS foundation before post length, plate presets and custom size, 57mm default and CAD-only rail total omission');
 }
+
+{
+ const m=require('./fence-materials.js'),job=a.blankDesign(),e=job.segments[0];a.set(job);
+ Object.assign(e,{length:10,spacing:3,railLength:3,railCount:2});
+ const positions=()=>{const plan=m.bayPlan(e);return Array.from({length:plan.count+1},(_,i)=>plan.at(i))};
+ assert.deepEqual(positions(),[0,2.5,5,7.5,10]);
+ assert.doesNotMatch(m.bayControls(e),/checked|看圖/);
+ const rates=JSON.stringify(a.estimate().railPieces);
+ m.setBayOption(e,'tailMode',true);
+ assert.deepEqual(positions(),[0,3,6,9,10]);
+ assert.deepEqual(m.cutSizes(e).map(x=>[x.pitch,x.cut,x.qty]),[[3000,2900,3],[1000,900,1]]);
+ assert.equal(a.estimate().posts,5);
+ assert.equal(JSON.stringify(a.estimate().railPieces),rates);
+ assert.equal(a.design().edges[0].spanMode,'tail');
+ assert.equal(a.validate(a.migrate(JSON.parse(JSON.stringify(job)))).segments[0].cutProfile,'through170');
+ const drawing=()=>studioContext.window.cadTest(a.design(),0,{front:true,full:true,plan:true,postMarkers:true});
+ assert.match(drawing(),/柱距 1 m/);
+ assert.equal((drawing().match(/data-post="above"/g)||[]).length,5);
+ for(const panelType of ['wave','wood']){
+  const panel={...e,panelType,panelGap:3};
+  assert.equal(m.boardRun(panel).pieces,3*m.boardLayout(panel,3).count+m.boardLayout(panel,1).count);
+ }
+ m.setBayOption(e,'equalMode',true);
+ assert.deepEqual(positions(),[0,2.5,5,7.5,10]);
+ assert.match(drawing(),/柱距 2.5 m/);
+ assert.deepEqual(m.cutSizes(e).map(x=>x.cut),[2400]);
+ for(const [spacing,posts] of [[2,16],[3,11]]){
+  Object.assign(e,{length:30,spacing});
+  assert.equal(a.estimate().posts,posts);
+  assert.equal(m.cutSizes(e)[0].cut,spacing*1000-100);
+ }
+ m.setBayOption(e,'tailMode',true);
+ e.length=6.05;
+ assert.match(m.bayControls(e),/尾跨太短/);
+ assert.doesNotMatch(m.bayControls(e),/試切 -/);
+ for(const props of [{type:'gate'},{existing:true},{meshOnly:true},{railCount:0},{railCount:1,postCap:'ring'}]){
+  assert.deepEqual(m.cutSizes({...e,...props}),[]);
+ }
+ assert.throws(()=>m.validateSection({...e,cutProfile:'__proto__'}));
+ assert.throws(()=>m.validateSection({...e,spanMode:'bad'}));
+ const i=a.insertSegment('fence');assert.equal(job.segments[i].spanMode,undefined);
+ m.setBayOption(e,'tailMode',false);
+ assert.equal(e.spanMode,undefined);assert.equal(e.cutProfile,undefined);
+ console.log('PASS opt-in last bay, equal spacing, cuts, ordinary cases, boards, CAD, saved options and stock pricing');
+}

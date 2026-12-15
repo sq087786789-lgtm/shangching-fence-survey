@@ -102,7 +102,11 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
  const txt=(x,y,t,cls='label',anchor='start')=>`<text class="${cls}" x="${x}" y="${y}" text-anchor="${anchor}">${cadEscape(t)}</text>`;
  function dimension(x1,y1,x2,y2,label){parts.push(line(x1,y1,x2,y2,'dim'));const dx=x2-x1,dy=y2-y1,n=Math.hypot(dx,dy);if(n<.001)return;const ux=dx/n,uy=dy/n;for(const [x,y,sign]of [[x1,y1,1],[x2,y2,-1]]){parts.push(line(x,y,x+sign*ux*8-uy*3,y+sign*uy*8+ux*3,'dim'),line(x,y,x+sign*ux*8+uy*3,y+sign*uy*8-ux*3,'dim'));}parts.push(txt((x1+x2)/2-uy*12,(y1+y2)/2-ux*10,label,'dimension','middle'));}
  const m=n=>Number(n.toFixed(3))+' m',burial=e.existing||meshOnly||e.base==='plate'?0:e.depth,postLength=e.existing||meshOnly?e.height:e.postLength??e.height+.04+burial,postTop=postLength-burial,topFill=e.style==='gate'?gateTopFillInfo(s,e):null,visualTop=Math.max(e.height,topFill?topFill.top:0,postTop);
- const L=length(e,s),dims=outputEnabled(s,'diagramDims'),totalSpans=e.style==='gate'?1:spanCount(L,e.spacing),drawnSpans=e.style==='gate'||options.full?totalSpans:Math.min(2,totalSpans),isDetail=drawnSpans<totalSpans,frontL=e.style==='gate'||options.full?L:board?L*drawnSpans/totalSpans:Math.min(L,drawnSpans*e.spacing);
+ const L=length(e,s),dims=outputEnabled(s,'diagramDims'),totalSpans=e.style==='gate'?1:spanCount(L,e.spacing),drawnSpans=e.style==='gate'||options.full?totalSpans:Math.min(2,totalSpans),isDetail=drawnSpans<totalSpans,layout=materials.bayPlan(e,L);
+ const useLayout=e.style!=='gate'&&!meshOnly&&!e.existing&&!!e.spanMode;
+ const frontL=useLayout?layout.at(drawnSpans):e.style==='gate'||options.full?L:board?L*drawnSpans/totalSpans:Math.min(L,drawnSpans*e.spacing);
+ const pos=i=>useLayout?layout.at(i):frontL*i/drawnSpans;
+ const widthAt=i=>pos(i+1)-pos(i);
  if(options.front){const top=y+45,scale=Math.min(135,870/(frontL+e.postDia/1000),540/(visualTop+wall+.08)),above=visualTop*scale+(board?60:28),x=115+(870-frontL*scale)/2,ground=top+above,h=e.height*scale,postH=postTop*scale,r=e.postDia/1000*scale,n=drawnSpans,below=e.existing||meshOnly?0:['buried','direct'].includes(e.base)?e.depth*scale:0,drop=Math.max(below,wall*scale);parts.push(txt(45,y,'A｜第 '+(index+1)+' 段'+(e.existing?'既有（不施工）':'')+(e.style==='gate'?(e.gateType==='sliding'?'推拉門正面（關閉參照）':e.gateType==='single'?'單開門正面（關閉參照）':'雙開門正面（關閉參照）'):(isDetail?'圍籬正面（局部 2 跨參照）':'圍籬正面'))));parts.push(line(x-30,ground,x+frontL*scale+30,ground,'ground'));
   if(wall){
    const bottom=ground+wall*scale;
@@ -117,7 +121,7 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
     if(labels.length)parts.push(txt(x+frontL*scale/2,bottom+17,labels.join('｜'),'dimension','middle'));
    }
   }
-  for(let i=0;i<=n;i++){const px=x+frontL*scale*i/n;if(meshOnly||e.existing){parts.push(`<line data-existing-post="true" class="existing" x1="${px}" y1="${ground}" x2="${px}" y2="${ground-h}"/>`);continue;}parts.push(`<rect data-post="above" class="outline" x="${px-r/2}" y="${ground-postH}" width="${r}" height="${postH}"/>`);if(e.style!=='gate'&&e.postCap&&outputEnabled(s,'postCap')&&(!ringTop(e)||e.railCount===0)){
+  for(let i=0;i<=n;i++){const px=x+pos(i)*scale;if(meshOnly||e.existing){parts.push(`<line data-existing-post="true" class="existing" x1="${px}" y1="${ground}" x2="${px}" y2="${ground-h}"/>`);continue;}parts.push(`<rect data-post="above" class="outline" x="${px-r/2}" y="${ground-postH}" width="${r}" height="${postH}"/>`);if(e.style!=='gate'&&e.postCap&&outputEnabled(s,'postCap')&&(!ringTop(e)||e.railCount===0)){
     const y=ground-postH,w=Math.max(4,r*.62),t=Math.max(2,r*.55);
     parts.push('<path data-mounted="'+e.postCap+'-cap" class="outline" d="M'+(px-w)+' '+y+'q'+w+' '+(-2*t)+' '+(2*w)+' 0v'+t+'h'+(-2*w)+'Z"/>');
    }if(e.base==='plate'){const pw=(e.baseSize??15)/100*scale,ph=Math.max(4,.015*scale);parts.push(`<g data-mounted="plate">`+rect(px-pw/2,ground-ph,pw,ph)+line(px-pw*.34,ground-ph-3,px-pw*.34,ground+6,'hidden')+line(px+pw*.34,ground-ph-3,px+pw*.34,ground+6,'hidden')+'</g>');}else parts.push(rect(px-r/2,ground,r,below,'hidden'));}
@@ -128,10 +132,10 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
   else {
    if(board){
     if(options.mesh){
-     const span=frontL/n,{start,width,pitch,count}=materials.boardLayout(e,span);
+     const {width,pitch}=materials.boardLayout(e,widthAt(0));
      const rib=e.panelType==='wave'?`<path d="M${width*scale/3} 0v${h} M${width*scale*2/3} 0v${h}" stroke="#8994a1" stroke-width=".45"/>`:'';
      parts.push(`<defs><pattern id="slat${index}" width="${pitch*scale}" height="${h}" patternUnits="userSpaceOnUse"><rect width="${width*scale}" height="${h}" fill="#edf0f3" stroke="#334155" stroke-width=".7"/>${rib}</pattern></defs>`);
-     if(count)for(let i=0;i<n;i++)parts.push(`<g transform="translate(${x+(span*i+start)*scale} ${ground-h})"><rect data-board="${e.panelType}" width="${((count-1)*pitch+width)*scale}" height="${h}" fill="url(#slat${index})"/></g>`);
+     for(let i=0;i<n;i++){const {start,count}=materials.boardLayout(e,widthAt(i));if(count)parts.push(`<g transform="translate(${x+(pos(i)+start)*scale} ${ground-h})"><rect data-board="${e.panelType}" width="${((count-1)*pitch+width)*scale}" height="${h}" fill="url(#slat${index})"/></g>`);}
     }
     const caption=[outputEnabled(s,'panelType')?board.name:'',dims&&outputEnabled(s,'panelSize')?board.size:'',dims&&outputEnabled(s,'panelGap')?'間隙 '+board.gap+' cm':''].filter(Boolean);
     parts.push(txt(115,top+27,caption.join('｜'),'dimension'));
@@ -139,7 +143,7 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
   if(e.style!=='gate'&&!meshOnly&&!e.existing){
    const shown=new Map();const levels=railLevels(e).filter(level=>level<=postTop+.001),endKind=cadConnectionKind(s,e,'a');
    function remember(kind,px,py){if(!shown.has(kind))shown.set(kind,{x:px,y:py});}
-   for(let i=0;i<=n;i++){const px=x+frontL*scale*i/n,kind=i===0?endKind:i===n&&!isDetail?cadConnectionKind(s,e,'b'):'through';
+   for(let i=0;i<=n;i++){const px=x+pos(i)*scale,kind=i===0?endKind:i===n&&!isDetail?cadConnectionKind(s,e,'b'):'through';
     if(levels.length&&ringTop(e)){const ry=ground-levels[levels.length-1]*scale,seat=Math.max(r*.65,5),rr=Math.max(e.railDia/1000*scale/2,3),strap=Math.max(r*.25,2.4);parts.push(`<g data-mounted="ring" fill="white" stroke="#111" stroke-width=".9"><path d="M${px-seat} ${ry+rr+1}V${ry+rr+7}Q${px} ${ry+rr+10} ${px+seat} ${ry+rr+7}V${ry+rr+1}Z"/><path d="M${px-strap} ${ry+rr+3}V${ry-rr-1}Q${px} ${ry-rr-5} ${px+strap} ${ry-rr-1}V${ry+rr+3}Z"/><path d="M${px-strap+1} ${ry+rr+2}V${ry-rr}Q${px} ${ry-rr-3} ${px+strap-1} ${ry-rr}V${ry+rr+2}"/></g>`);remember('ring',px,ry);}
 
 
@@ -153,10 +157,10 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
 
    }
    if(!board&&e.meshFix==='band'){
-    const postBands=Math.max(2,Math.min(8,Math.ceil(e.height/2*3))),spanL=frontL/n,railBands=Math.max(1,Math.min(6,Math.ceil(spanL/2*2)));
+    const postBands=Math.max(2,Math.min(8,Math.ceil(e.height/2*3)));
     const bw=Math.max(5,r*.78),bh=Math.max(3.2,r*.45);
     for(let i=0;i<=n;i++){
-     const px=x+frontL*scale*i/n;
+     const px=x+pos(i)*scale;
      for(let k=1;k<=postBands;k++){
       const by=ground-e.height*scale*(k/(postBands+1));
       if(levels.some(lv=>Math.abs((ground-lv*scale)-by)<bh*2.2))continue;
@@ -167,9 +171,9 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
     for(const lv of levels){
      const ry=ground-lv*scale,rr=Math.max(3,e.railDia/1000*scale*.55);
      for(let i=0;i<n;i++){
-      const sx=x+frontL*scale*i/n;
+      const sx=x+pos(i)*scale,railBands=Math.max(1,Math.min(6,Math.ceil(widthAt(i)-1e-8)));
       for(let k=1;k<=railBands;k++){
-       const bx=sx+frontL*scale/n*(k/(railBands+1));
+       const bx=sx+widthAt(i)*scale*(k/(railBands+1));
        parts.push(`<g data-mounted="band" fill="white" stroke="#111" stroke-width=".85"><rect x="${bx-2.2}" y="${ry-rr-1.5}" width="4.4" height="${(rr+1.5)*2}" rx="1"/><circle cx="${bx}" cy="${ry+rr+2.4}" r="1.3"/></g>`);
        if(!shown.has('band'))remember('band',bx,ry);
       }
@@ -180,14 +184,14 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
     if(dims&&outputEnabled(s,'postDia'))parts.push(txt(Math.max(150,x-90),ground-h*.55,'立柱 Ø'+e.postDia+' mm','dimension','end'));
     if(dims&&levels.length&&outputEnabled(s,'railDia'))parts.push(txt(Math.min(930,x+frontL*scale+90),ground-h*.78,'橫桿 Ø'+e.railDia+' mm','dimension'));
     if(dims&&e.base==='plate'&&outputEnabled(s,'baseSize'))parts.push(txt(Math.max(150,x-90),ground+18,'底板 '+(e.baseSize??15)+' × '+(e.baseSize??15)+' cm','dimension','end'));
-   if(dims&&outputEnabled(s,'spacing')&&n<=4)for(let i=0;i<n;i++)dimension(x+frontL*scale*i/n,ground+drop+63,x+frontL*scale*(i+1)/n,ground+drop+63,'柱距 '+m(board?frontL/n:e.spacing));
+   if(dims&&outputEnabled(s,'spacing')&&n<=4)for(let i=0;i<n;i++)dimension(x+pos(i)*scale,ground+drop+63,x+pos(i+1)*scale,ground+drop+63,'柱距 '+m(useLayout?widthAt(i):board?frontL/n:e.spacing));
   }
 
   if(dims&&e.style==='gate'&&outputEnabled(s,'gateWidth')){const left=x+r/2,right=x+frontL*scale-r/2;parts.push(line(left,ground+8,left,ground+drop+42,'dim'),line(right,ground+8,right,ground+drop+42,'dim'));dimension(left,ground+drop+34,right,ground+drop+34,'大門淨開口 '+m(frontL-e.postDia/1000));}else if(dims&&e.style!=='gate'&&options.full&&outputEnabled(s,'length')){parts.push(line(x,ground+8,x,ground+drop+42,'dim'),line(x+frontL*scale,ground+8,x+frontL*scale,ground+drop+42,'dim'));dimension(x,ground+drop+34,x+frontL*scale,ground+drop+34,'圍籬長度 '+m(frontL));}
   if(dims&&!e.existing&&!meshOnly&&['buried','direct'].includes(e.base)&&outputEnabled(s,'depth')){dimension(x-48,ground,x-48,ground+below,Number((e.depth*100).toFixed(2))+' cm 埋深');parts.push(txt(Math.min(930,x+frontL*scale+90),ground+below/2,'埋入固定','dimension'));}
   if(dims&&e.style==='gate'&&outputEnabled(s,'gatePostDia'))parts.push(txt(Math.max(150,x-90),ground-h*.55,'門柱 '+(e.postShape==='square'?'□':'Ø')+e.postDia+' mm','dimension','end'));
-  if(dims&&outputEnabled(s,e.style==='gate'?'gateHeight':'height')){dimension(x-48,ground,x-48,ground-h,(e.style==='gate'?'門高 ':board?'柵欄高 ':'網高 ')+m(e.height));if(topFill){dimension(x-48,ground-h,x-48,ground-topFill.top*scale,'門上補網 '+m(topFill.fillHeight));parts.push(txt(115,top+5,'門高 '+m(e.height)+'｜門上補圍籬 '+m(topFill.fillHeight)+'（平高 '+m(topFill.top)+'）','dimension'));}}if(dims&&!meshOnly&&outputEnabled(s,e.style==='gate'?'gatePostLength':'postLength'))dimension(x+frontL*scale+55,ground+below,x+frontL*scale+55,ground-postH,(e.style==='gate'?'門柱總長 ':'立柱總長 ')+m(postLength));if(dims&&!meshOnly&&e.style!=='gate'&&outputEnabled(s,'spacing'))parts.push(txt(115,top+5,n+' 跨參照｜設定柱距 '+m(e.spacing)+(wall?'｜牆頂上立柱 ':'｜地上立柱 ')+m(postTop),'dimension'));
-  if(meshOnly){parts.push(txt(115,top+5,'只裝圍網｜既有立柱以虛線示意，非本次供料','dimension'));if(dims&&outputEnabled(s,'spacing'))for(let i=0;i<n;i++)dimension(x+frontL*scale*i/n,ground+drop+63,x+frontL*scale*(i+1)/n,ground+drop+63,'既有柱距 '+m(e.spacing));}
+  if(dims&&outputEnabled(s,e.style==='gate'?'gateHeight':'height')){dimension(x-48,ground,x-48,ground-h,(e.style==='gate'?'門高 ':board?'柵欄高 ':'網高 ')+m(e.height));if(topFill){dimension(x-48,ground-h,x-48,ground-topFill.top*scale,'門上補網 '+m(topFill.fillHeight));parts.push(txt(115,top+5,'門高 '+m(e.height)+'｜門上補圍籬 '+m(topFill.fillHeight)+'（平高 '+m(topFill.top)+'）','dimension'));}}if(dims&&!meshOnly&&outputEnabled(s,e.style==='gate'?'gatePostLength':'postLength'))dimension(x+frontL*scale+55,ground+below,x+frontL*scale+55,ground-postH,(e.style==='gate'?'門柱總長 ':'立柱總長 ')+m(postLength));if(dims&&!meshOnly&&e.style!=='gate'&&outputEnabled(s,'spacing'))parts.push(txt(115,top+5,n+' 跨參照｜設定柱距 '+m(e.spacing)+(useLayout&&Math.abs(layout.last-e.spacing)>1e-7?(e.spanMode==='tail'?'｜尾跨 ':'｜均分 ')+m(layout.last):'')+(wall?'｜牆頂上立柱 ':'｜地上立柱 ')+m(postTop),'dimension'));
+  if(meshOnly){parts.push(txt(115,top+5,'只裝圍網｜既有立柱以虛線示意，非本次供料','dimension'));if(dims&&outputEnabled(s,'spacing'))for(let i=0;i<n;i++)dimension(x+pos(i)*scale,ground+drop+63,x+pos(i+1)*scale,ground+drop+63,'既有柱距 '+m(e.spacing));}
   if(isDetail){const right=x+frontL*scale;parts.push(txt(right+25,ground-h/2,'⋯','label'));parts.push(txt(115,ground+drop+85,'局部 '+drawnSpans+' 跨｜其餘 '+(totalSpans-drawnSpans)+' 跨續接'+(outputEnabled(s,'length')?'｜圍籬長度 '+m(L):''),'dimension'));}
   if(e.style==='gate'&&e.gateType==='sliding')parts.push(txt(115,ground+drop+85,'推拉門｜滑輪、軌道為樣式參照，實際依現場確認','dimension'));
   y+=150+above+drop;panels.push('A');
@@ -198,7 +202,7 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
    const footprint=materials.wallFootprint(edge,s.nodes[edge.a],s.nodes[edge.b]).map(point);
    parts.push(`<polygon data-wall-plan="true" points="${footprint.map(p=>p.x+','+p.y).join(' ')}" fill="#e3e7eb" stroke="#94a3b8" stroke-width=".65"/>`);
   }
-  for(const i of planIndices){const edge=s.edges[i],a=point(s.nodes[edge.a]),b=point(s.nodes[edge.b]);parts.push(line(a.x,a.y,b.x,b.y,edge.existing?'existing':edge.style==='gate'?'hidden':'outline'));parts.push(txt((a.x+b.x)/2,(a.y+b.y)/2-9,'第 '+(i+1)+' 段'+(edge.existing?' 既有'+(edge.style==='gate'?'門':'圍籬')+'（不施工）':'')+(edge.style==='gate'?(edge.gateType==='sliding'?' 推拉門':' 門'):edge.meshOnly?' 只裝網':edge.panelType?' 柵欄':'')+(dims&&edge.wallHeight&&outputEnabled(s,'wallHeight')?' 牆高 '+materials.toCm(edge.wallHeight)+' cm':'')+(dims&&edge.wallHeight&&outputEnabled(s,'wallWidth')?' 牆寬 '+materials.wallWidthCm(edge)+' cm':''),'dimension','middle'));if(edge.existing&&edge.note)parts.push(txt((a.x+b.x)/2,(a.y+b.y)/2+42,edge.note.length>50?edge.note.slice(0,50)+'…':edge.note,'dimension','middle'));if(dims&&outputEnabled(s,edge.style==='gate'?'gateWidth':'length'))parts.push(txt((a.x+b.x)/2,(a.y+b.y)/2+21,(edge.style==='gate'?'大門淨開口 '+m(length(edge,s)-edge.postDia/1000):'圍籬長度 '+m(length(edge,s))),'dimension','middle'));if(edge.style==='gate'&&edge.gateType==='sliding'){const start=s.nodes[edge.a],end=s.nodes[edge.b],t=(edge.slideOpen??0)/100*(edge.direction??1),p=point({x:start.x+(end.x-start.x)*t,z:start.z+(end.z-start.z)*t}),q=point({x:end.x+(end.x-start.x)*t,z:end.z+(end.z-start.z)*t});parts.push(line(p.x,p.y,q.x,q.y),txt((p.x+q.x)/2,(p.y+q.y)/2-25,'推拉門 '+(edge.slideOpen??0)+'%','dimension','middle'));}else if(edge.style==='gate'){const L=length(edge,s),ux=(s.nodes[edge.b].x-s.nodes[edge.a].x)/L,uz=(s.nodes[edge.b].z-s.nodes[edge.a].z)/L,leaf=(L-edge.postDia/1000-.08)/(edge.gateType==='single'?1:2),th=edge.angle*Math.PI/180;for(const [p,sign]of (edge.gateType==='single'?(edge.hingeSide==='right'?[[s.nodes[edge.b],-1]]:[[s.nodes[edge.a],1]]):[[s.nodes[edge.a],1],[s.nodes[edge.b],-1]])){const start=point(p),end=point({x:p.x+leaf*(ux*sign*Math.cos(th)-uz*Math.sin(th)*edge.direction),z:p.z+leaf*(uz*sign*Math.cos(th)+ux*Math.sin(th)*edge.direction)});parts.push(line(start.x,start.y,end.x,end.y));}}else if(options.postMarkers===true){const n=spanCount(length(edge,s),edge.spacing);for(let k=1;k<n;k++){const p=point({x:s.nodes[edge.a].x+(s.nodes[edge.b].x-s.nodes[edge.a].x)*k/n,z:s.nodes[edge.a].z+(s.nodes[edge.b].z-s.nodes[edge.a].z)*k/n});parts.push(`<circle class="outline" cx="${p.x}" cy="${p.y}" r="3"/>`);}}}
+  for(const i of planIndices){const edge=s.edges[i],a=point(s.nodes[edge.a]),b=point(s.nodes[edge.b]);parts.push(line(a.x,a.y,b.x,b.y,edge.existing?'existing':edge.style==='gate'?'hidden':'outline'));parts.push(txt((a.x+b.x)/2,(a.y+b.y)/2-9,'第 '+(i+1)+' 段'+(edge.existing?' 既有'+(edge.style==='gate'?'門':'圍籬')+'（不施工）':'')+(edge.style==='gate'?(edge.gateType==='sliding'?' 推拉門':' 門'):edge.meshOnly?' 只裝網':edge.panelType?' 柵欄':'')+(dims&&edge.wallHeight&&outputEnabled(s,'wallHeight')?' 牆高 '+materials.toCm(edge.wallHeight)+' cm':'')+(dims&&edge.wallHeight&&outputEnabled(s,'wallWidth')?' 牆寬 '+materials.wallWidthCm(edge)+' cm':''),'dimension','middle'));if(edge.existing&&edge.note)parts.push(txt((a.x+b.x)/2,(a.y+b.y)/2+42,edge.note.length>50?edge.note.slice(0,50)+'…':edge.note,'dimension','middle'));if(dims&&outputEnabled(s,edge.style==='gate'?'gateWidth':'length'))parts.push(txt((a.x+b.x)/2,(a.y+b.y)/2+21,(edge.style==='gate'?'大門淨開口 '+m(length(edge,s)-edge.postDia/1000):'圍籬長度 '+m(length(edge,s))),'dimension','middle'));if(edge.style==='gate'&&edge.gateType==='sliding'){const start=s.nodes[edge.a],end=s.nodes[edge.b],t=(edge.slideOpen??0)/100*(edge.direction??1),p=point({x:start.x+(end.x-start.x)*t,z:start.z+(end.z-start.z)*t}),q=point({x:end.x+(end.x-start.x)*t,z:end.z+(end.z-start.z)*t});parts.push(line(p.x,p.y,q.x,q.y),txt((p.x+q.x)/2,(p.y+q.y)/2-25,'推拉門 '+(edge.slideOpen??0)+'%','dimension','middle'));}else if(edge.style==='gate'){const L=length(edge,s),ux=(s.nodes[edge.b].x-s.nodes[edge.a].x)/L,uz=(s.nodes[edge.b].z-s.nodes[edge.a].z)/L,leaf=(L-edge.postDia/1000-.08)/(edge.gateType==='single'?1:2),th=edge.angle*Math.PI/180;for(const [p,sign]of (edge.gateType==='single'?(edge.hingeSide==='right'?[[s.nodes[edge.b],-1]]:[[s.nodes[edge.a],1]]):[[s.nodes[edge.a],1],[s.nodes[edge.b],-1]])){const start=point(p),end=point({x:p.x+leaf*(ux*sign*Math.cos(th)-uz*Math.sin(th)*edge.direction),z:p.z+leaf*(uz*sign*Math.cos(th)+ux*Math.sin(th)*edge.direction)});parts.push(line(start.x,start.y,end.x,end.y));}}else if(options.postMarkers===true){const {count:n,ratio}=materials.bayPlan(edge,length(edge,s));for(let k=1;k<n;k++){const p=point({x:s.nodes[edge.a].x+(s.nodes[edge.b].x-s.nodes[edge.a].x)*ratio(k),z:s.nodes[edge.a].z+(s.nodes[edge.b].z-s.nodes[edge.a].z)*ratio(k)});parts.push(`<circle class="outline" cx="${p.x}" cy="${p.y}" r="3"/>`);}}}
   if(options.postMarkers===true)for(const p of endpoints){const q=point(p);parts.push(`<circle class="post" cx="${q.x}" cy="${q.y}" r="4"/>`);}y+=320;panels.push('B');
  }
  if(options.baseDetail===true){

@@ -4,6 +4,9 @@
 // Width, thickness and clear gap are in cm. Wall height and width are stored in metres.
 const boards={wave:{name:'烤漆浪板',width:11.5},wood:{name:'塑木板',width:7.2,thickness:1.1,stockCm:364}};
 function validateSection(e){
+ if((e.spanMode===undefined)!==(e.cutProfile===undefined))throw Error('缺少柱距模式或管夾規格');
+ if(e.spanMode!==undefined&&!['tail','equal'].includes(e.spanMode))throw Error('柱距排列設定不正確');
+ if(e.cutProfile!==undefined&&(typeof e.cutProfile!=='string'||!Object.hasOwn(cutProfiles,e.cutProfile)))throw Error('未知的管夾規格');
  if(e.panelType!==undefined&&e.panelType!==''&&(typeof e.panelType!=='string'||!Object.hasOwn(boards,e.panelType)))throw Error('柵欄板材不正確');
  const gate=e.style?e.style==='gate':e.type==='gate';
  if(gate&&e.wallHeight)throw Error('既有牆高只適用於圍籬');
@@ -35,7 +38,7 @@ function boardLayout(e,span){
  const clear=Math.max(0,span-e.postDia/1000),count=Math.max(0,Math.floor((clear-width+1e-9)/pitch)+1);
  return {count,width,pitch,start:(span-width-(count-1)*pitch)/2};
 }
-// Installed pieces use exactly the same equal spans and post clearance as the drawing.
+// Installed pieces use exactly the same spans and post clearance as the drawing.
 const defaultKerfMm=3;
 function validateKerf(mm=defaultKerfMm){
  if(!Number.isFinite(mm)||mm<0||mm>100||!Number.isInteger(mm*10))throw Error('鋸縫請填 0 到 100 mm，最多一位小數');
@@ -43,13 +46,15 @@ function validateKerf(mm=defaultKerfMm){
 }
 function boardRun(e,L=e.length,kerfMm=defaultKerfMm){
  if(!e.panelType||e.existing||e.meshOnly||(e.style||e.type)==='gate')return null;
- const bays=spans(L,e.spacing),perBay=boardLayout(e,L/bays).count;
- const {name,stockCm}=panelInfo(e),height=toCm(e.height),pieces=perBay*bays;
+ const {count:bays,first,last}=bayPlan(e,L);
+ const perBay=boardLayout(e,first).count,endCount=boardLayout(e,last).count;
+ const {name,stockCm}=panelInfo(e),height=toCm(e.height),pieces=perBay*(bays-1)+endCount;
  const feet=stockCm?null:Math.ceil((height-1e-8)/30.3);
  const perStock=stockCm?Math.floor((stockCm+kerfMm/10+1e-8)/(height+kerfMm/10)):null;
  const detail=feet?feet+' 台尺／片，合計 '+feet*pieces+' 台尺':perStock?'364 cm 原板同高可裁 '+perStock+' 片':'超過 364 cm，需另訂長料';
- const text=height+' cm 高，'+bays+' 跨 × '+perBay+' 片 ＝ '+pieces+' 片。'+(pieces?detail:'柱間淨寬不足，請確認');
- return {type:e.panelType,name,height,bays,perBay,pieces,perStock,feet,text};
+ const breakdown=perBay===endCount?bays+' 跨 × '+perBay:(bays-1)+' 跨 × '+perBay+' 片 ＋ 尾跨 '+endCount;
+ const text=height+' cm 高，'+breakdown+' 片 ＝ '+pieces+' 片。'+(pieces?detail:'柱間淨寬不足，請確認');
+ return {type:e.panelType,name,height,bays,perBay,endCount,pieces,perStock,feet,text};
 }
 // Group equal cutting patterns instead of allocating one object per board.
 // A full-length final piece needs no last cut. Integer units = 0.001 cm.
@@ -122,7 +127,7 @@ function boardOrderRows(order){
   ...(order.wave.length?[['烤漆浪板（寬 11.5 cm）',order.wavePieces,'',order.waveFeet]]:[]),
   ...(order.wood.length?[['塑木板（364 cm，鋸縫 '+order.kerfMm+' mm）',order.woodPieces,order.stock,'']]:[]),
   ...order.warnings.map(t=>[t]),['段落','板材','成品高 cm','跨數','每跨片數','成品片數','每片台尺','合計台尺'],
-  ...order.runs.map(r=>[r.index,r.name,r.height,r.bays,r.perBay,r.pieces,r.feet??'',r.feet?r.feet*r.pieces:'']),
+  ...order.runs.map(r=>[r.index,r.name,r.height,r.bays,r.perBay===r.endCount?r.perBay:r.perBay+"，尾跨 "+r.endCount,r.pieces,r.feet??'',r.feet?r.feet*r.pieces:'']),
   ...order.details.map(t=>[t])];
 }
 function boardOrderText(order){
@@ -137,6 +142,56 @@ const toCm=metres=>Number((metres*100).toFixed(3));
 const ringTop=e=>(e.postCap||e.topFix)==='ring';
 const length=(e,s)=>Math.hypot(s.nodes[e.b].x-s.nodes[e.a].x,s.nodes[e.b].z-s.nodes[e.a].z);
 const spans=(L,p)=>Math.max(1,Math.ceil((L-1e-8)/p));
+// Missing spanMode means a pre-existing equal-spacing case. Never derive post count from cut stock.
+const cutProfiles=Object.freeze({
+ 'through170':Object.freeze({name:'橫通管夾 170 mm',plate:170,stop:92,gap:4,drawing:'through170.html'})
+});
+function bayPlan(e,L=e.length){
+ const gate=(e.style||e.type)==='gate',count=gate?1:spans(L,e.spacing);
+ const fixed=!gate&&!e.meshOnly&&!e.existing&&e.spanMode==='tail';
+ const first=fixed&&count>1?e.spacing:L/count;
+ const last=fixed?L-first*(count-1):first;
+ const at=i=>i===count?L:first*i;
+ const ratio=i=>fixed?at(i)/L:i/count;
+ return {count,first,last,at,ratio};
+}
+function cutSizes(e,L=e.length){
+ if(!e.cutProfile||!active(e)||(e.style||e.type)==='gate'||(ringTop(e)&&e.railCount===1))return [];
+ const {first,last,count}=bayPlan(e,L),spec=cutProfiles[e.cutProfile];
+ const row=(span,qty,tail)=>{
+  const pitch=Math.round(span*10000)/10,cut=Math.round((pitch-spec.stop-2*spec.gap)*10)/10;
+  return {pitch,qty,tail,cut};
+ };
+ return count===1||Math.abs(first-last)<1e-8?[row(first,count,false)]:[row(first,count-1,false),row(last,1,true)];
+}
+function bayControls(e,L=e.length){
+ if((e.style||e.type)==='gate'||e.meshOnly||e.existing)return '';
+ const check=(key,label,mode)=>'<label><input type="checkbox" data-key="'+key+'" '+(e.spanMode===mode?'checked':'')+'>'+label+'</label>';
+ const options='<div class="baySettings"><div class="modeLine">'+
+  check('tailMode','只調尾跨','tail')+check('equalMode','每跨均分','equal')+'</div>';
+ if(!e.spanMode)return options+'<small>柱距模式 · 不勾選沿用一般設定</small></div>';
+ const {count,first,last}=bayPlan(e,L);
+ const mm=v=>Number((v*1000).toFixed(1)).toLocaleString('en-US')+' mm';
+ const split=Math.abs(last-first)>1e-8;
+ const info=split?mm(first)+' × '+(count-1)+' 跨 ＋ 尾跨 '+mm(last):mm(first)+' × '+count+' 跨';
+ const spec=cutProfiles[e.cutProfile];
+ const choices=[2,3].map(v=>'<button type="button" data-pitch="'+v+'" aria-pressed="'+(e.spacing===v)+'">'+v+' m</button>').join('');
+ const cuts=cutSizes(e,L).map(({pitch,cut,tail})=>{
+  const name=tail?'尾跨':'橫管';
+  if(cut<=0||pitch<spec.plate)return '<strong class="cutWarning">'+name+'太短，請改柱距或勾選均分</strong>';
+  const warn=cut>stock(e)*1000+1e-6?'<small class="cutWarning">原管長度不足</small>':'';
+  return '<a href="'+spec.drawing+'?mm='+pitch+'" target="_blank" rel="noopener">'+name+'試切 '+cut.toLocaleString('en-US')+' mm <span>看圖 ↗</span></a>'+warn;
+ }).join('');
+ return options+'<div class="pitchLine">柱心距 '+choices+'</div>'+
+ '<div class="bayInfo">'+info+' · 含兩端 '+(count+1)+' 柱</div>'+
+ (cuts?'<div class="cutSizes"><b>'+spec.name+'</b>'+cuts+'<small>兩端各扣 '+(spec.stop/2+spec.gap)+' mm。尾夾、轉角另量。</small></div>':'')+'</div>';
+}
+function setBayOption(e,key,on){
+ if(!['tailMode','equalMode'].includes(key))return;
+ if(!on){delete e.spanMode;delete e.cutProfile;return;}
+ e.spanMode=key==='tailMode'?'tail':'equal';
+ e.cutProfile='through170';
+}
 const stock=e=>e.railLength??3;
 const active=e=>e.style!=='gate'&&!e.meshOnly&&!e.existing&&(e.railCount??2)>0;
 const levels=e=>{const n=e.railCount??2;return n===1?[e.height-.025]:Array.from({length:n},(_,i)=>.05+(e.height-.075)*i/(n-1))};
@@ -155,17 +210,17 @@ function meshFittings(s,key,auto){
  if(!s.edges.some(e=>!e.existing&&!e.meshOnly&&e.style!=='gate'&&(e.postCap||e.meshFix==='band')))return;
  const capPosts=new Map(),bandPosts=new Map(),existingPosts=new Set();
  for(const e of s.edges){
-  const a=s.nodes[e.a],b=s.nodes[e.b],L=length(e,s),n=e.style==='gate'?1:spans(L,e.spacing);
+  const a=s.nodes[e.a],b=s.nodes[e.b],L=length(e,s),{count:n,ratio,first,last}=bayPlan(e,L);
   if(!e.existing&&!e.meshOnly&&e.style==='gate')continue;
   if(!e.existing&&!e.meshOnly&&!(e.postCap||e.meshFix==='band'||active(e)&&ringTop(e)))continue;
   for(let j=0;j<=n;j++){
-   const k=key({x:a.x+(b.x-a.x)*j/n,z:a.z+(b.z-a.z)*j/n},e);
+   const k=key({x:a.x+(b.x-a.x)*ratio(j),z:a.z+(b.z-a.z)*ratio(j)},e);
    if(e.existing||e.meshOnly){existingPosts.add(k);continue;}
    const cap=e.postCap||(active(e)&&ringTop(e)?'ring':'');
    if(cap&&(cap==='ring'||!capPosts.has(k)))capPosts.set(k,cap);
    if(!e.panelType&&e.meshFix==='band')bandPosts.set(k,Math.max(bandPosts.get(k)||0,Math.ceil((e.postLength??2)*1.5-1e-8)));
   }
-  if(!e.panelType&&e.meshFix==='band')auto.band+=n*(e.railCount??2)*Math.ceil(L/n-1e-8);
+  if(!e.panelType&&e.meshFix==='band')auto.band+=(e.railCount??2)*((n-1)*Math.ceil(first-1e-8)+Math.ceil(last-1e-8));
  }
  auto.ring=0;
  for(const [k,cap] of capPosts){
@@ -179,7 +234,7 @@ function accessoryCount(s){
  for(const e of edges)for(const i of [e.a,e.b]){const p=s.nodes[i];if(!endpoints.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<=.005+1e-9))endpoints.push(p)}
  const key=(p,e)=>{const q=endpoints.find(q=>Math.hypot(p.x-q.x,p.z-q.z)<=.005+1e-9)||p;return q.x.toFixed(4)+','+q.z.toFixed(4)+'@'+(e.wallHeight||0)};
  function add(p,q,e,j){const k=key(p,e);if(!points.has(k))points.set(k,{p,arms:[]});const L=Math.hypot(q.x-p.x,q.z-p.z);points.get(k).arms.push({x:(q.x-p.x)/L,z:(q.z-p.z)/L,e,j})}
- edges.forEach((e,j)=>{const a=s.nodes[e.a],b=s.nodes[e.b],n=spans(length(e,s),e.spacing);add(a,b,e,j);add(b,a,e,j);for(let i=1;i<n;i++){const p={x:a.x+(b.x-a.x)*i/n,z:a.z+(b.z-a.z)*i/n};add(p,a,e,j);add(p,b,e,j)}for(const p of [a,b]){const k=key(p,e);if(!adj.has(k))adj.set(k,[]);adj.get(k).push(j)}});
+ edges.forEach((e,j)=>{const a=s.nodes[e.a],b=s.nodes[e.b],{count:n,ratio}=bayPlan(e,length(e,s));add(a,b,e,j);add(b,a,e,j);for(let i=1;i<n;i++){const p={x:a.x+(b.x-a.x)*ratio(i),z:a.z+(b.z-a.z)*ratio(i)};add(p,a,e,j);add(p,b,e,j)}for(const p of [a,b]){const k=key(p,e);if(!adj.has(k))adj.set(k,[]);adj.get(k).push(j)}});
  const opposite=(a,b)=>Math.abs(a.x*b.x+a.z*b.z+1)<1e-6;
  const kind=arms=>arms.length===1?'end':arms.length===2?(opposite(arms[0],arms[1])?'middle':'corner'):'junction';
  const auto=Object.fromEntries(Object.keys(names).map(k=>[k,0]));let middle=0,ends=0,corners=0,junctionArms=0;
@@ -217,5 +272,5 @@ function gateTopFillInfo(s,e){
  if(e.existing||!ref||ref.height<=e.height+.005)return null;
  return {mode:'auto',bottom:e.height,top:ref.height,fillHeight:Number((ref.height-e.height).toFixed(3)),ref};
 }
-const api={toCm,defaultWallWidth,wallWidthCm,wallFootprint,panelInfo,boardLayout,boardRun,boardOrder,boardOrderRows,boardOrderText,validateKerf,defaultKerfMm,validateSection,railGroups,accessoryCount,names,capNames,meshFixNames,gateTopFillInfo};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
+const api={bayPlan,cutProfiles,cutSizes,bayControls,setBayOption,toCm,defaultWallWidth,wallWidthCm,wallFootprint,panelInfo,boardLayout,boardRun,boardOrder,boardOrderRows,boardOrderText,validateKerf,defaultKerfMm,validateSection,railGroups,accessoryCount,names,capNames,meshFixNames,gateTopFillInfo};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
 })(globalThis);
