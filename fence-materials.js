@@ -5,7 +5,7 @@
 const boards={wave:{name:'烤漆浪板',width:11.5},wood:{name:'塑木板',width:7.2,thickness:1.1,stockCm:364}};
 function validateSection(e){
  if((e.spanMode===undefined)!==(e.cutProfile===undefined))throw Error('缺少柱距模式或管夾規格');
- if(e.spanMode!==undefined&&!['tail','equal'].includes(e.spanMode))throw Error('柱距排列設定不正確');
+ if(e.spanMode!==undefined&&!['tail','equal','ends'].includes(e.spanMode))throw Error('柱距排列設定不正確');
  if(e.cutProfile!==undefined&&(typeof e.cutProfile!=='string'||!Object.hasOwn(cutProfiles,e.cutProfile)))throw Error('未知的管夾規格');
  if(e.panelType!==undefined&&e.panelType!==''&&(typeof e.panelType!=='string'||!Object.hasOwn(boards,e.panelType)))throw Error('柵欄板材不正確');
  const gate=e.style?e.style==='gate':e.type==='gate';
@@ -46,15 +46,17 @@ function validateKerf(mm=defaultKerfMm){
 }
 function boardRun(e,L=e.length,kerfMm=defaultKerfMm){
  if(!e.panelType||e.existing||e.meshOnly||(e.style||e.type)==='gate')return null;
- const {count:bays,first,last}=bayPlan(e,L);
- const perBay=boardLayout(e,first).count,endCount=boardLayout(e,last).count;
- const {name,stockCm}=panelInfo(e),height=toCm(e.height),pieces=perBay*(bays-1)+endCount;
+ const {count:bays,groups}=bayPlan(e,L);
+ const counts=groups.map(g=>boardLayout(e,g.span).count);
+ const perBay=counts[0],endCount=groups[1]?.part==='tail'?counts[1]:perBay;
+ const {name,stockCm}=panelInfo(e),height=toCm(e.height),pieces=groups.reduce((n,g,i)=>n+counts[i]*g.qty,0);
  const feet=stockCm?null:Math.ceil((height-1e-8)/30.3);
  const perStock=stockCm?Math.floor((stockCm+kerfMm/10+1e-8)/(height+kerfMm/10)):null;
  const detail=feet?feet+' 台尺／片，合計 '+feet*pieces+' 台尺':perStock?'364 cm 原板同高可裁 '+perStock+' 片':'超過 364 cm，需另訂長料';
- const breakdown=perBay===endCount?bays+' 跨 × '+perBay:(bays-1)+' 跨 × '+perBay+' 片 ＋ 尾跨 '+endCount;
+ const bySpan=groups[0].part==='ends'?'兩端各 '+perBay+' 片，中間 '+groups[1].qty+' 跨 × '+counts[1]:null;
+ const breakdown=bySpan??(perBay===endCount?bays+' 跨 × '+perBay:(bays-1)+' 跨 × '+perBay+' 片 ＋ 尾跨 '+endCount);
  const text=height+' cm 高，'+breakdown+' 片 ＝ '+pieces+' 片。'+(pieces?detail:'柱間淨寬不足，請確認');
- return {type:e.panelType,name,height,bays,perBay,endCount,pieces,perStock,feet,text};
+ return {type:e.panelType,name,height,bays,perBay,endCount,bySpan,pieces,perStock,feet,text};
 }
 // Group equal cutting patterns instead of allocating one object per board.
 // A full-length final piece needs no last cut. Integer units = 0.001 cm.
@@ -127,7 +129,7 @@ function boardOrderRows(order){
   ...(order.wave.length?[['烤漆浪板（寬 11.5 cm）',order.wavePieces,'',order.waveFeet]]:[]),
   ...(order.wood.length?[['塑木板（364 cm，鋸縫 '+order.kerfMm+' mm）',order.woodPieces,order.stock,'']]:[]),
   ...order.warnings.map(t=>[t]),['段落','板材','成品高 cm','跨數','每跨片數','成品片數','每片台尺','合計台尺'],
-  ...order.runs.map(r=>[r.index,r.name,r.height,r.bays,r.perBay===r.endCount?r.perBay:r.perBay+"，尾跨 "+r.endCount,r.pieces,r.feet??'',r.feet?r.feet*r.pieces:'']),
+  ...order.runs.map(r=>[r.index,r.name,r.height,r.bays,r.bySpan??(r.perBay===r.endCount?r.perBay:r.perBay+"，尾跨 "+r.endCount),r.pieces,r.feet??'',r.feet?r.feet*r.pieces:'']),
   ...order.details.map(t=>[t])];
 }
 function boardOrderText(order){
@@ -148,48 +150,55 @@ const cutProfiles=Object.freeze({
 });
 function bayPlan(e,L=e.length){
  const gate=(e.style||e.type)==='gate',count=gate?1:spans(L,e.spacing);
- const fixed=!gate&&!e.meshOnly&&!e.existing&&e.spanMode==='tail';
- const first=fixed&&count>1?e.spacing:L/count;
- const last=fixed?L-first*(count-1):first;
- const at=i=>i===count?L:first*i;
- const ratio=i=>fixed?at(i)/L:i/count;
- return {count,first,last,at,ratio};
+ const mode=gate||e.meshOnly||e.existing?null:e.spanMode;
+ // Keep the same number of bays. Share one full pitch plus the remainder between the two ends.
+ const ends=mode==='ends'&&count>=2,tail=mode==='tail'&&count>=2;
+ const first=ends?(L-(count-2)*e.spacing)/2:tail?e.spacing:L/count;
+ const last=tail?L-first*(count-1):first;
+ const at=i=>i===count?L:ends&&i>0?first+(i-1)*e.spacing:first*i;
+ const ratio=i=>ends||tail?at(i)/L:i/count;
+ const split=ends?count>2&&Math.abs(first-e.spacing)>1e-8:Math.abs(first-last)>1e-8;
+ const groups=!split?[{span:first,qty:count}]:ends?
+  [{span:first,qty:2,part:'ends'},{span:e.spacing,qty:count-2,part:'middle'}]:
+  [{span:first,qty:count-1},{span:last,qty:1,part:'tail'}];
+ const label=mode!=='ends'?'':split?'兩端各 '+toCm(first)+' cm，中間 '+toCm(e.spacing)+' cm × '+(count-2)+' 跨':toCm(first)+' cm × '+count+' 跨';
+ return {count,first,last,at,ratio,groups,label};
 }
 function cutSizes(e,L=e.length){
  if(!e.cutProfile||!active(e)||(e.style||e.type)==='gate'||(ringTop(e)&&e.railCount===1))return [];
- const {first,last,count}=bayPlan(e,L),spec=cutProfiles[e.cutProfile];
- const row=(span,qty,tail)=>{
+ const {groups}=bayPlan(e,L),spec=cutProfiles[e.cutProfile];
+ return groups.map(({span,qty,part})=>{
   const pitch=Math.round(span*10000)/10,cut=Math.round((pitch-spec.stop-2*spec.gap)*10)/10;
-  return {pitch,qty,tail,cut};
- };
- return count===1||Math.abs(first-last)<1e-8?[row(first,count,false)]:[row(first,count-1,false),row(last,1,true)];
+  return {pitch,qty,tail:part==='tail',cut,part};
+ });
 }
 function bayControls(e,L=e.length){
  if((e.style||e.type)==='gate'||e.meshOnly||e.existing)return '';
  const check=(key,label,mode)=>'<label><input type="checkbox" data-key="'+key+'" '+(e.spanMode===mode?'checked':'')+'>'+label+'</label>';
  const options='<div class="baySettings"><div class="modeLine">'+
-  check('tailMode','只調尾跨','tail')+check('equalMode','每跨均分','equal')+'</div>';
+  check('tailMode','只調尾跨','tail')+check('equalMode','每跨均分','equal')+check('endsMode','兩端均分','ends')+'</div>';
  if(!e.spanMode)return options+'<small>柱距模式 · 不勾選沿用一般設定</small></div>';
- const {count,first,last}=bayPlan(e,L);
+ const {count,first,last,label}=bayPlan(e,L);
  const mm=v=>Number((v*1000).toFixed(1)).toLocaleString('en-US')+' mm';
  const split=Math.abs(last-first)>1e-8;
- const info=split?mm(first)+' × '+(count-1)+' 跨 ＋ 尾跨 '+mm(last):mm(first)+' × '+count+' 跨';
+ const info=label|| (split?mm(first)+' × '+(count-1)+' 跨 ＋ 尾跨 '+mm(last):mm(first)+' × '+count+' 跨');
  const spec=cutProfiles[e.cutProfile];
  const choices=[2,3].map(v=>'<button type="button" data-pitch="'+v+'" aria-pressed="'+(e.spacing===v)+'">'+v+' m</button>').join('');
- const cuts=cutSizes(e,L).map(({pitch,cut,tail})=>{
-  const name=tail?'尾跨':'橫管';
+ const cuts=cutSizes(e,L).map(({pitch,cut,tail,part})=>{
+  const name=tail?'尾跨':part==='ends'?'兩端':part==='middle'?'中間':'橫管';
   if(cut<=0||pitch<spec.plate)return '<strong class="cutWarning">'+name+'太短，請改柱距或勾選均分</strong>';
   const warn=cut>stock(e)*1000+1e-6?'<small class="cutWarning">原管長度不足</small>':'';
   return '<a href="'+spec.drawing+'?mm='+pitch+'" target="_blank" rel="noopener">'+name+'試切 '+cut.toLocaleString('en-US')+' mm <span>看圖 ↗</span></a>'+warn;
  }).join('');
  return options+'<div class="pitchLine">柱心距 '+choices+'</div>'+
- '<div class="bayInfo">'+info+' · 含兩端 '+(count+1)+' 柱</div>'+
+ (label?'<div class="bayInfo"><b>'+info+'</b><br>共 '+count+' 跨，含首尾共 '+(count+1)+' 柱</div><small>從本段兩端的柱心起算。遇到門，從門柱中心往圍籬量，不含門寬。</small>':
+ '<div class="bayInfo">'+info+' · 含兩端 '+(count+1)+' 柱</div>')+
  (cuts?'<div class="cutSizes"><b>'+spec.name+'</b>'+cuts+'<small>兩端各扣 '+(spec.stop/2+spec.gap)+' mm。尾夾、轉角另量。</small></div>':'')+'</div>';
 }
 function setBayOption(e,key,on){
- if(!['tailMode','equalMode'].includes(key))return;
+ if(!['tailMode','equalMode','endsMode'].includes(key))return;
  if(!on){delete e.spanMode;delete e.cutProfile;return;}
- e.spanMode=key==='tailMode'?'tail':'equal';
+ e.spanMode=key==='tailMode'?'tail':key==='endsMode'?'ends':'equal';
  e.cutProfile='through170';
 }
 const stock=e=>e.railLength??3;
@@ -210,7 +219,7 @@ function meshFittings(s,key,auto){
  if(!s.edges.some(e=>!e.existing&&!e.meshOnly&&e.style!=='gate'&&(e.postCap||e.meshFix==='band')))return;
  const capPosts=new Map(),bandPosts=new Map(),existingPosts=new Set();
  for(const e of s.edges){
-  const a=s.nodes[e.a],b=s.nodes[e.b],L=length(e,s),{count:n,ratio,first,last}=bayPlan(e,L);
+  const a=s.nodes[e.a],b=s.nodes[e.b],L=length(e,s),{count:n,ratio,groups}=bayPlan(e,L);
   if(!e.existing&&!e.meshOnly&&e.style==='gate')continue;
   if(!e.existing&&!e.meshOnly&&!(e.postCap||e.meshFix==='band'||active(e)&&ringTop(e)))continue;
   for(let j=0;j<=n;j++){
@@ -220,7 +229,7 @@ function meshFittings(s,key,auto){
    if(cap&&(cap==='ring'||!capPosts.has(k)))capPosts.set(k,cap);
    if(!e.panelType&&e.meshFix==='band')bandPosts.set(k,Math.max(bandPosts.get(k)||0,Math.ceil((e.postLength??2)*1.5-1e-8)));
   }
-  if(!e.panelType&&e.meshFix==='band')auto.band+=(e.railCount??2)*((n-1)*Math.ceil(first-1e-8)+Math.ceil(last-1e-8));
+  if(!e.panelType&&e.meshFix==='band')auto.band+=(e.railCount??2)*groups.reduce((sum,g)=>sum+g.qty*Math.ceil(g.span-1e-8),0);
  }
  auto.ring=0;
  for(const [k,cap] of capPosts){

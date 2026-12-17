@@ -491,3 +491,45 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  assert.equal(e.spanMode,undefined);assert.equal(e.cutProfile,undefined);
  console.log('PASS opt-in last bay, equal spacing, cuts, ordinary cases, boards, CAD, saved options and stock pricing');
 }
+
+{
+ const m=require('./fence-materials.js'),job=a.blankDesign(),e=job.segments[0];a.set(job);
+ Object.assign(e,{spacing:3,length:36.5,railCount:2,postLength:2,meshFix:'band'});
+ m.setBayOption(e,'endsMode',true);
+ for(const [L,mid] of [[36.5,11],[33.5,10]]){
+  e.length=L;
+  const plan=m.bayPlan(e);
+  assert.equal(plan.count,mid+2);
+  assert.equal(plan.at(0),0);
+  for(let j=0;j<=mid;j++)assert.equal(plan.at(j+1),1.75+3*j);
+  assert.equal(plan.at(plan.count),L);
+  assert.equal(plan.label,'兩端各 175 cm，中間 300 cm × '+mid+' 跨');
+  assert.deepEqual(m.cutSizes(e).map(g=>[g.pitch,g.qty,g.cut]),[[1750,2,1650],[3000,mid,2900]]);
+  assert.equal(a.estimate().posts,mid+3);
+  assert.equal(m.railGroups(a.design())[0].qty,(mid+2)*2);
+  assert.equal(m.accessoryCount(a.design()).items.find(i=>i.key==='band').automatic,3*(mid+3)+2*(4+mid*3));
+  for(const panelType of ['wood','wave']){
+   const b={...e,panelType};
+   assert.equal(m.boardRun(b).pieces,2*m.boardLayout(b,1.75).count+mid*m.boardLayout(b,3).count);
+  }
+  const d=a.design(),cad=()=>studioContext.window.cadTest(d,0,{front:true,full:true,plan:true,postMarkers:true});
+  assert(cad().includes(plan.label));assert.equal((cad().match(/data-post="above"/g)||[]).length,mid+3);
+  d.outputFields={spacing:false};assert(!cad().includes(plan.label));
+  assert.equal(a.validate(a.migrate(JSON.parse(JSON.stringify(job)))).segments[0].spanMode,'ends');
+ }
+ for(const [L,n,p] of [[2,1,2],[3.5,2,1.75],[9,3,3],[9.000000001,3,3]]){
+  const b=m.bayPlan(e,L);
+  assert.equal(b.count,n);assert(Math.abs(b.first-p)<1e-8);assert.equal(b.groups.length,1);
+ }
+ for(const flags of [{existing:true},{meshOnly:true},{type:'gate'}])assert.equal(m.bayPlan({...e,...flags}).label,'');
+ const gate={...job.segments[a.insertSegment('gate',0)],length:1.5891,gatePostDia:89.1,turn:0};
+ assert.equal(gate.spanMode,undefined);
+ job.segments=[gate,e,{...gate,id:gate.id+'b'}];
+ assert.equal(a.estimate().posts,15);
+ assert.equal(a.estimate().gates,2);
+ const report=require('./confirmation.js').model({...job,design:a.design()});
+ assert(report.methods.some(line=>line.includes('兩端各 175 cm，中間 300 cm × 10 跨')));
+ assert.equal(report.materials.find(r=>r.name.startsWith('門柱 ')).qty,4);
+ assert.equal(report.materials.find(r=>r.name.startsWith('立柱 ')).qty,11);
+ console.log('PASS symmetric ends, two gate boundaries, cuts, rail and board quantities, bands, reports and CAD');
+}
