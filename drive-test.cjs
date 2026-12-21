@@ -32,7 +32,16 @@ async function run(){
  const driveSource=fs.readFileSync(path.join(__dirname,'drive.js'),'utf8');
  assert.ok(driveSource.includes("prompt:''")&&!driveSource.includes("prompt:'consent'"),'must not force consent on reconnect');
  assert.ok(driveSource.includes('sq-survey-drive-folder-v1'),'must remember selected folder');
+ assert.ok(driveSource.includes("DEFAULT_FOLDER_NAME='上慶圍籬勘查案件'"),'must define default case folder name');
+ assert.ok(driveSource.includes('findFolderByName'),'must expose findFolderByName for auto-targeting');
  assert.ok(!/localStorage\.setItem\([^)]*token/i.test(driveSource),'must never persist OAuth tokens');
+ assert.deepEqual(await store.findFolderByName('上慶圍籬勘查案件'),[],'no matching folder returns empty array');
+ const writableFolder1=mock.add({name:'上慶圍籬勘查案件',mimeType:'application/vnd.google-apps.folder',capabilities:{canEdit:true,canAddChildren:true}});
+ mock.add({name:'上慶圍籬勘查案件',mimeType:'application/vnd.google-apps.folder',trashed:true,capabilities:{canEdit:true,canAddChildren:true}});
+ mock.add({name:'上慶圍籬勘查案件',mimeType:'application/vnd.google-apps.folder',capabilities:{canEdit:false,canAddChildren:false}});
+ assert.deepEqual((await store.findFolderByName('上慶圍籬勘查案件')).map(f=>f.id),[writableFolder1.id],'returns only writable non-trashed folder');
+ mock.add({name:'上慶圍籬勘查案件',mimeType:'application/vnd.google-apps.folder',capabilities:{canEdit:true,canAddChildren:true}});
+ assert.equal((await store.findFolderByName('上慶圍籬勘查案件')).length,2,'returns both writable folders when duplicated');
  const another=await store.save(stable,'root-test',()=>{},{asNew:true});assert.notEqual(another.id,first.id);assert.notEqual(another.caseId,stable.caseId);assert.equal((await store.list('root-test')).files.length,2);
  await assert.rejects(store.save(snapshot,'root-test'),/已有這個案件/);await assert.rejects(store.save(stable,'another-root'),/另一個/);
  const legacy=mock.add({name:'舊版案件',mimeType:'application/vnd.google-apps.folder',parents:['root-test'],appProperties:{sqKind:'survey-case',sqComplete:'yes'}});mock.add({name:'完整勘查資料.json',parents:[legacy.id],body:new Blob([JSON.stringify({...snapshot,caseId:undefined})])});const old=await store.load(legacy.id);assert.equal(old.cloudCase.revisionId,'legacy');old.project.name='舊案繼續修改';const migrated=await store.save(old,'root-test');assert.equal(migrated.id,legacy.id);assert.equal((await store.loadPrevious(legacy.id)).project.name,'合成測試案件');
@@ -41,6 +50,9 @@ async function run(){
  const list=await (await mock.fetch('https://www.googleapis.com/drive/v3/files?'+new URLSearchParams({q:"'root-test' in parents",pageSize:'1'}))).json();assert.ok(list.nextPageToken);const next=await (await mock.fetch('https://www.googleapis.com/drive/v3/files?'+new URLSearchParams({q:"'root-test' in parents",pageSize:'1',pageToken:list.nextPageToken}))).json();assert.notEqual(next.files[0].id,list.files[0].id);
  const studioHtml=fs.readFileSync(path.join(__dirname,'studio.html'),'utf8');
  assert.equal((studioHtml.match(/id="project"/g)||[]).length,1,'studio.html should have exactly one #project input');
+ for(const removed of ['id="example"','載入示範配置','快速開始','接點／方向進階']){
+  assert.ok(!studioHtml.includes(removed),'studio.html should no longer include '+removed);
+ }
  assert.match(studioHtml,/<header>[\s\S]*?<label for="project">案件名稱<\/label><input id="project"/);
  assert.match(studioHtml,/drive-config\.js/);assert.match(studioHtml,/drive\.js/);
  for(const controlId of ['studioCloudCard','studioClient','studioAddress','driveConnect','driveFolder','driveSave','driveSaveAs','driveLoad','driveImport','driveDisconnect','driveCases','driveMore','drivePrevious','driveRestore','driveCaseStatus','driveFolderName','driveResult','driveSearch','driveSearchCount','driveDialog','driveClose','driveMessage']){

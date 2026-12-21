@@ -1,7 +1,7 @@
 /* Google Drive keeps one case folder with staged, recoverable data revisions. OAuth tokens live only in memory. */
 (function(root){
 'use strict';
-const FOLDER='application/vnd.google-apps.folder',MAX=15*1024*1024;
+const FOLDER='application/vnd.google-apps.folder',DEFAULT_FOLDER_NAME='上慶圍籬勘查案件',MAX=15*1024*1024;
 const newCaseId=()=> 'case-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
 const id=value=>{if(!/^[a-zA-Z0-9_-]{1,150}$/.test(value||''))throw Error('雲端識別碼不正確');return value};
 function formatStamp(now=new Date()){
@@ -31,6 +31,12 @@ function createStore({fetch:fetcher,getToken}){
  function checkCase(info,parent){if(info.trashed||info.mimeType!==FOLDER||info.appProperties?.sqKind!=='survey-case'||!info.parents?.includes(parent))throw Error('案件不在目前選取的資料夾，請重新選擇或另存新案');}
  async function patch(fileId,body,etag=''){return (await request('drive/v3/files/'+id(fileId)+'?fields=id,name',{method:'PATCH',headers:{'Content-Type':'application/json',...(etag?{'If-Match':etag}:{})},body:JSON.stringify(body)})).json();}
  async function findCase(parent,caseId){const q="'"+id(parent)+"' in parents and trashed = false and appProperties has { key='sqKind' and value='survey-case' } and appProperties has { key='sqComplete' and value='yes' } and appProperties has { key='sqCaseId' and value='"+id(caseId)+"' }";return (await (await request('drive/v3/files?'+new URLSearchParams({q,fields:'files(id)',pageSize:'2'}))).json()).files||[];}
+ async function findFolderByName(name){
+  const escaped=String(name||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+  const q="name = '"+escaped+"' and trashed = false and mimeType = '"+FOLDER+"'";
+  const data=await (await request('drive/v3/files?'+new URLSearchParams({q,fields:'files(id,name,capabilities(canAddChildren))',pageSize:'5'}))).json();
+  return (data.files||[]).filter(f=>f.capabilities?.canAddChildren!==false);
+ }
  async function writeBundle(snapshot,folderId,progress){
   progress('保存完整勘查資料…');await upload('完整勘查資料.json',folderId,new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}));
   const customerDesign=structuredClone(snapshot.design);customerDesign.edges=customerDesign.edges.map(({note,excavator,...edge})=>edge);
@@ -84,7 +90,7 @@ function createStore({fetch:fetcher,getToken}){
   const response=await request('drive/v3/files/'+id(file.id)+'?alt=media');
   const text=await response.text();if(new Blob([text]).size>MAX)throw Error('雲端案件超過15MB');return JSON.parse(text);
  }
- return {save,list,load,loadPrevious:folderId=>load(folderId,true),metadata,loadFile:async fileId=>readFile(await metadata(fileId))};
+ return {save,list,load,loadPrevious:folderId=>load(folderId,true),metadata,findFolderByName,loadFile:async fileId=>readFile(await metadata(fileId))};
 }
 if(typeof module==='object'&&module.exports)module.exports={createStore,caseFolderName,newCaseId};
 root.surveyDrive={start({snapshot,restore,getIdentity=()=>({}),saved=()=>true}){
@@ -134,12 +140,22 @@ root.surveyDrive={start({snapshot,restore,getIdentity=()=>({}),saved=()=>true}){
     message('已連線 Google，並自動套用上次資料夾「'+info.name+'」，可直接儲存或載入案件。');
     return;
    }catch{
-    folder=null;writeSavedFolder(null);$('driveFolderName').textContent='尚未選擇資料夾';
-    message('已連線 Google，但上次記憶的資料夾無法存取，請重新選擇「上慶圍籬勘查案件」資料夾。');
-    return;
+    folder=null;writeSavedFolder(null);
    }
   }
-  $('driveFolderName').textContent='尚未選擇資料夾';message('已連線 Google，請選擇「上慶圍籬勘查案件」資料夾。');
+  let matches=[];
+  try{matches=await store.findFolderByName(DEFAULT_FOLDER_NAME);}catch{matches=[];}
+  if(matches.length===1){
+   folder={id:matches[0].id,name:matches[0].name};writeSavedFolder(folder);$('driveFolderName').textContent=folder.name;
+   message('已連線 Google，並自動進入「'+folder.name+'」資料夾，可直接儲存或載入案件。');
+   return;
+  }
+  if(matches.length>1){
+   $('driveFolderName').textContent='尚未選擇資料夾';
+   message('已連線 Google，但雲端有多個「'+DEFAULT_FOLDER_NAME+'」資料夾，請按「選擇雲端資料夾」指定一次。');
+   return;
+  }
+  $('driveFolderName').textContent='尚未選擇資料夾';message('已連線 Google，請按「選擇雲端資料夾」選取一次「'+DEFAULT_FOLDER_NAME+'」（選好後之後會自動進入）。');
  });
  $('driveFolder').onclick=()=>work(async()=>{const selected=await chooseFile(true);if(!selected)return;const info=await store.metadata(selected.id);if(info.mimeType!==FOLDER||info.trashed||!info.capabilities?.canAddChildren)throw Error('請選擇可新增案件的資料夾');folder={id:info.id,name:info.name};writeSavedFolder(folder);$('driveFolderName').textContent=info.name;message('已選好並記住資料夾。同一案儲存會更新原案件，僅保留最新與上一版備份。')});
  $('driveImport').onclick=()=>work(async()=>{const selected=await chooseFile(false);if(!selected)return;message('下載並驗證雲端 JSON…');await restore(await store.loadFile(selected.id));message('已載入雲端 JSON，原案件已備份為本機上一案。')});
