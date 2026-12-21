@@ -277,8 +277,8 @@
     },
     {
       "path": "studio.html",
-      "bytes": 182432,
-      "sha256": "f13b19915ebdff61018d99b9ceb0458c3f0ef7650527f984657fd5238e4bdf66",
+      "bytes": 182433,
+      "sha256": "23191e7dadd54339979881622507518774843daa3bcce89087f72234843c5156",
       "url": "studio.html"
     },
     {
@@ -319,8 +319,8 @@
     },
     {
       "path": "HANDOFF.md",
-      "bytes": 20334,
-      "sha256": "db8751dddf2edeeddbd29af581eff17335a59091b7f03ec12233bf9ce803f469",
+      "bytes": 20549,
+      "sha256": "c2ae720037110dadb1d50529c0c6d217ac23479cdd858dd2c8934272ffcaa393",
       "url": "HANDOFF.md"
     },
     {

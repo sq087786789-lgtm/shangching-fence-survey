@@ -89,6 +89,7 @@
 
 - `studio.html`：更新 `add(style,p)` 改從目前選取段（`selected`）與目前端點（`activeEnd`：`a`/`b`）朝外側方向延伸（不再固定接在最後一段的 B 端），並沿用該圍籬段規格、完成後 `activeEnd` 移至新段 `b` 端方便連續延伸；`syncEditingState()`、`addTopComponent()`、`$('extend').onclick`、`#endA`/`#endB` tooltip 與 `#endpointHelp` 同步顯示延續來源端點。
 - `test.cjs`：補測從第 1 段 A 端接大門（朝 -X 外側延伸且 toast 含 `第 1 段 A 端`）、從第 2 段 B 端接圍籬及復原。
+- 介面微調：`studio.html` 將 `#gatefields`（門寬計算基準、門上方補圍籬、開啟角度、開啟方式等）移至「構件樣式」下拉選單正下方，保留所有欄位 ID 與隱藏條件。
 
 ## 2026-12-18 交接檔瘦身與歷史歸檔
 
