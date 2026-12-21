@@ -35,6 +35,13 @@
 - 測試：`gate-top-fill-test.cjs` 改測門上補圍籬納入橫桿／配件／報價並補上「3 m 三排圍籬直線接 2 m 單開門（1.5 m 淨開口）再 90° 轉角接 3 m 三排圍籬」實案（`corner=1`、`through=7`、`tail=12`、`rails=14`、立柱束夾 `24+12`、橫桿束夾 `28`）；`material-test.cjs` 補立柱束夾高度對照；`test.cjs` 更新 `1.8 m` 兩端均分束夾預期。
 - 驗證：`node --check`、`node test.cjs`、`node drive-test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261221-151346-971.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過。
 
+### 2026-12-21 追加 2：近距離未接合端點偵測與一鍵自動接合（合併共柱）
+
+- `studio.html`：新增 `findNearUnjoinedEndpoints(s, maxDist=0.2)` 與 `autoJoinNearEndpoints(s, maxDist=0.2)`（偵測 20 cm 內未共用節點且同 `wallHeight` 的端點；優先保留大門端點以維持門淨開口不變，其次保留度數較高的接點，每次合併均以 `validate(s)` 防護），並匯出至 `window.fenceStudio`。
+- 介面於 `.stats` 上方新增 `#nearJoinBanner` 橘色警示列與「一鍵自動接合（合併共柱）」按鈕（`#autoJoinNearBtn`），支援 `change()` 復原與 `toast` 顯示柱數前後變化；`mobile-view.css`、`embed` 與 `canvas-expanded` 模式下收合隱藏；快取升至 `?v=rail-band-3`。
+- `test.cjs`：補測 `8.91 cm` 與 `2 cm` 斷點偵測、自動接合將 `8 → 6` 支且保留 `1.50 m` 門淨開口、修復 `corner=1`／`through=7`、超過 `20 cm` 不誤併。
+- 驗證：`node --check app.js`、`node test.cjs`、`node drive-test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261221-182211-398.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過；隔離本機瀏覽器 `127.0.0.1:18092` 透過實際載入／匯出 JSON 實測提示列、一鍵接合（`8 → 6` 支、門寬 `1.50 m`、零 Console 錯誤）與復原（`6 → 8` 支）。
+
 ## 2026-12-18 交接檔瘦身與歷史歸檔
 
 - 將 `2026-12-14` 及更早交接紀錄無損移至 [HANDOFF-2026-12-14-and-earlier.md](docs/handoff-archive/HANDOFF-2026-12-14-and-earlier.md)，並於本檔頂部補上穩定基準、紅線速查與歸檔維護規範，大幅縮減單次讀取量。

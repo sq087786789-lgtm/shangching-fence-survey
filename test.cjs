@@ -42,7 +42,43 @@ console.log('PASS top gate/sliding actions append without replacing existing seg
 // Studio endpoint operations and sliding gates must preserve independent geometry/specs.
 const geometryContext={document:{getElementById:()=>({getContext:()=>({})})},console};vm.createContext(geometryContext);
 const geometrySource=studioScript.slice(0,studioScript.indexOf('try{const s=localStorage'))+studioScript.match(/function length\([^\n]+/)[0]+studioScript.slice(studioScript.indexOf('function endpointShared('),studioScript.indexOf('function editorValue('));
-vm.runInContext(geometrySource+';globalThis.geometry={moveSegmentEndpoint,resizeSegment,detachEndpoint,nearestEndpoint,joinEndpoint,turnEndpoint,validate};',geometryContext);
+vm.runInContext(geometrySource+';globalThis.geometry={moveSegmentEndpoint,resizeSegment,detachEndpoint,nearestEndpoint,joinEndpoint,turnEndpoint,findNearUnjoinedEndpoints,autoJoinNearEndpoints,validate};',geometryContext);
+{
+ const geometry=geometryContext.geometry;
+ // Near-miss unjoined endpoints: fence detached by 8.91 cm from gate A, fence detached by 2 cm from gate B.
+ const mats=require('./fence-materials.js'),postCount=d=>{const xy=[];for(const e of d.edges)for(const i of [e.a,e.b]){const p=d.nodes[i];if(!xy.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<=.005+1e-9))xy.push(p);}const k=p=>{const q=xy.find(q=>Math.hypot(p.x-q.x,p.z-q.z)<=.005+1e-9)||p;return q.x.toFixed(4)+','+q.z.toFixed(4)+'@'+(p.w||0);};const s=new Set();for(const e of d.edges){const a=d.nodes[e.a],b=d.nodes[e.b],n=e.style==='gate'?1:Math.max(1,Math.ceil((Math.hypot(b.x-a.x,b.z-a.z)-1e-8)/e.spacing));for(let j=0;j<=n;j++)s.add(k({x:a.x+(b.x-a.x)*j/n,z:a.z+(b.z-a.z)*j/n,w:e.wallHeight||0}));}return s.size;};
+ const baseFence={style:'clamp',panelType:'',panelGap:3,wallHeight:0,meshOnly:false,existing:false,railCount:3,railLength:3,topFix:'through',postCap:'',meshFix:'band',height:3,spacing:2,postDia:48.6,postLength:3.5,thickness:1.8,railShape:'round',railDia:30,railThickness:1.4,material:'galv',base:'direct',basePreset:'15',baseSize:15,depth:.5,wire:3.4,mesh:57,meshMat:'galv',meshColor:'green',angle:0,direction:1,brace:true,gateType:'single',slideOpen:0};
+ const gSpan=1.5891;
+ const nearDesign={format:'sq-fence-design',version:1,name:'near-test',nodes:[
+  {x:0,z:0},{x:4-0.0891,z:0},       // edge 0 (fence 1): B detached 8.91 cm from gate A
+  {x:4,z:0},{x:4+gSpan,z:0},        // edge 1 (gate, net opening 1.50 m)
+  {x:4+gSpan,z:-0.02},{x:4+gSpan,z:-4} // edge 2 (fence 2): A detached 2 cm from gate B
+ ],edges:[
+  {...baseFence,a:0,b:1},
+  {...baseFence,a:2,b:3,style:'gate',height:2,postLength:2.5,postDia:89.1,gateTopFill:'auto'},
+  {...baseFence,a:4,b:5}
+ ]};
+ geometry.validate(nearDesign);
+ assert.equal(postCount(nearDesign),8,'unjoined gaps > 5 mm count as 2 extra posts');
+ const found=geometry.findNearUnjoinedEndpoints(nearDesign);
+ assert.equal(found.length,2);
+ assert.ok(found.every(p=>p.duplicatesPost));
+ const joinedRes=geometry.autoJoinNearEndpoints(nearDesign);
+ assert.equal(joinedRes.merged,2);
+ assert.equal(geometry.findNearUnjoinedEndpoints(nearDesign).length,0);
+ assert.equal(postCount(nearDesign),6,'auto-join merges both gate junctions back to 6 posts');
+ // Gate net opening must stay exact (1.50 m) because fence endpoints snap to gate posts.
+ const gEdge=nearDesign.edges[1],ga=nearDesign.nodes[gEdge.a],gb=nearDesign.nodes[gEdge.b];
+ assert.ok(Math.abs(Math.hypot(gb.x-ga.x,gb.z-ga.z)-gEdge.postDia/1000-1.5)<1e-6,'gate net opening preserved');
+ const nearAcc=mats.accessoryCount(nearDesign);
+ assert.equal(nearAcc.items.find(i=>i.key==='corner').automatic,1);
+ assert.equal(nearAcc.items.find(i=>i.key==='through').automatic,7);
+ // Far gap (35 cm > 20 cm) must NOT be auto-joined; single 0.5 m edge must never collapse.
+ const farDesign={format:'sq-fence-design',version:1,name:'far',nodes:[{x:0,z:0},{x:0.5,z:0},{x:0.85,z:0},{x:2,z:0}],edges:[{...baseFence,a:0,b:1},{...baseFence,a:2,b:3}]};
+ assert.equal(geometry.findNearUnjoinedEndpoints(farDesign).length,0);
+ assert.equal(geometry.autoJoinNearEndpoints(farDesign).merged,0);
+ console.log('PASS near-endpoint detection, one-click auto-join preserving gate net openings, far-gap guard and corner/through repair');
+}
 const geometry=geometryContext.geometry;const route=a.design();
 for(let i=0;i<route.edges.length;i++)for(const end of ['a','b']){const copy=structuredClone(route),before=structuredClone(copy);geometry.turnEndpoint(copy,i,end,33);for(let j=0;j<copy.edges.length;j++)if(j!==i)for(const side of ['a','b'])assert.deepEqual(copy.nodes[copy.edges[j][side]],before.nodes[before.edges[j][side]]);geometry.validate(copy);}
 const joined=structuredClone(route);geometry.detachEndpoint(joined,0,'b');const target=joined.edges[1].a,p=joined.nodes[target];geometry.moveSegmentEndpoint(joined,0,'b',{x:p.x-.2,z:p.z+.1});assert.equal(geometry.nearestEndpoint(joined,0,'b',joined.nodes[joined.edges[0].b],.4),target);assert.equal(geometry.joinEndpoint(joined,0,'b',target),true);assert.equal(joined.edges[0].b,joined.edges[1].a);geometry.resizeSegment(joined,0,10);assert.notEqual(joined.edges[0].b,joined.edges[1].a);assert.deepEqual(joined.nodes[joined.edges[1].a],route.nodes[route.edges[1].a]);
