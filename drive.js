@@ -7,9 +7,12 @@ const id=value=>{if(!/^[a-zA-Z0-9_-]{1,150}$/.test(value||''))throw Error('雲�
 function formatStamp(now=new Date()){
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(now).replace(' ','_').replaceAll(':','-');
 }
+function formatDate(now=new Date()){
+ return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+}
 function caseFolderName(project={},now=new Date()){
  const clean=(v,fallback,max)=>String(v||fallback).trim().replace(/[\\/:*?"<>|\r\n]/g,'_').slice(0,max)||fallback;
- return formatStamp(now)+'｜'+clean(project.address,'未填地點',70)+'｜'+clean(project.client,'未填姓名',40)+' '+clean(project.name,'未命名案件',40);
+ return formatDate(now)+'｜'+clean(project.address,'未填地點',70)+'｜'+clean(project.client,'未填姓名',40)+' '+clean(project.name,'未命名案件',40);
 }
 function isCaseOrRevisionFolder(info){
  const kind=info?.appProperties?.sqKind;

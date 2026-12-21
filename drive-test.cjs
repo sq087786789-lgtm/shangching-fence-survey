@@ -20,9 +20,9 @@ function createDriveMock(){
  };return mock;
 }
 async function run(){
- assert.equal(caseFolderName({client:'王先生',address:'內埔鄉／農地',name:'東側圍籬'},new Date('2026-10-24T03:04:05Z')),'2026-10-24_11-04-05｜內埔鄉／農地｜王先生 東側圍籬');
+ assert.equal(caseFolderName({client:'王先生',address:'內埔鄉／農地',name:'東側圍籬'},new Date('2026-10-24T03:04:05Z')),'2026-10-24｜內埔鄉／農地｜王先生 東側圍籬');
  const mock=createDriveMock();let token='test-token';const store=createStore({fetch:mock.fetch,getToken:()=>token}),snapshot={caseId:'case-test',format:'sq-field-survey',project:{name:'合成測試案件'},design:{edges:[{length:150,note:'內部備註',excavator:'需要怪手'}]},photos:[{id:'test-photo',caption:'測試照片',dataUrl:'data:image/jpeg;base64,/9j/'}]};
- const first=await store.save(snapshot,'root-test');assert.ok(first.id);assert.match(first.name,/^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}｜未填地點｜未填姓名 合成測試案件$/);assert.match(mock.files.get(first.currentFolderId).name,/^資料版本_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/);assert.equal(first.updated,false);assert.equal(first.pruned,0);assert.equal((await store.list('root-test')).files.length,1);assert.deepEqual(mock.uploads.map(f=>f.name),['完整勘查資料.json','3D設計參數.json','01-test-photo.jpg','照片說明.json']);const design=JSON.parse(await mock.uploads[1].body.text());assert.equal(design.edges[0].note,undefined);assert.equal(snapshot.design.edges[0].note,'內部備註');assert.deepEqual([...new Uint8Array(await mock.uploads[2].body.arrayBuffer())],[255,216,255]);
+ const first=await store.save(snapshot,'root-test');assert.ok(first.id);assert.match(first.name,/^\d{4}-\d{2}-\d{2}｜未填地點｜未填姓名 合成測試案件$/);assert.match(mock.files.get(first.currentFolderId).name,/^資料版本_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/);assert.equal(first.updated,false);assert.equal(first.pruned,0);assert.equal((await store.list('root-test')).files.length,1);assert.deepEqual(mock.uploads.map(f=>f.name),['完整勘查資料.json','3D設計參數.json','01-test-photo.jpg','照片說明.json']);const design=JSON.parse(await mock.uploads[1].body.text());assert.equal(design.edges[0].note,undefined);assert.equal(snapshot.design.edges[0].note,'內部備註');assert.deepEqual([...new Uint8Array(await mock.uploads[2].body.arrayBuffer())],[255,216,255]);
  const loaded=await store.load(first.id);assert.equal(loaded.photos[0].dataUrl,snapshot.photos[0].dataUrl);assert.equal(loaded.cloudCase.revisionId,first.currentFolderId);
  loaded.project.name='修改多次';loaded.design.edges[0].length=168;const second=await store.save(loaded,'root-test');assert.equal(second.id,first.id);assert.notEqual(second.currentFolderId,first.currentFolderId);assert.equal(second.updated,true);assert.equal(second.pruned,0);assert.equal((await store.list('root-test')).files.length,1);assert.equal([...mock.files.values()].filter(f=>!f.trashed&&f.appProperties?.sqKind==='survey-revision'&&f.appProperties?.sqOwner===first.id).length,2);assert.equal((await store.load(first.id)).design.edges[0].length,168);assert.equal((await store.loadPrevious(first.id)).design.edges[0].length,150);assert.equal((await store.loadPrevious(first.id)).cloudCase.revisionId,second.currentFolderId);
  const writes=mock.requests.filter(r=>r.options.method==='POST').length;await assert.rejects(store.save(loaded,'root-test'),/較新/);assert.equal(mock.requests.filter(r=>r.options.method==='POST').length,writes);
@@ -100,7 +100,7 @@ async function run(){
  const studioSnap1=await driveStartConfig.snapshot();
  assert.equal(studioSnap1.format,'sq-studio-case');assert.equal(studioSnap1.project.name,'北側圍籬');assert.equal(studioSnap1.project.client,'王先生');assert.equal(studioSnap1.project.address,'內埔鄉農地');
  const studioSaved1=await studioStore.save(studioSnap1,'root-test');
- assert.match(studioSaved1.name,/^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}｜內埔鄉農地｜王先生 北側圍籬$/);
+ assert.match(studioSaved1.name,/^\d{4}-\d{2}-\d{2}｜內埔鄉農地｜王先生 北側圍籬$/);
  assert.equal(driveStartConfig.saved(studioSaved1,studioSnap1.caseId),true);
  assert.equal(driveStartConfig.getIdentity().cloudCase.folderId,studioSaved1.id);
  studioState.name='北側圍籬二修';

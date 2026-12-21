@@ -64,6 +64,11 @@
 - `studio.html`、`app.js`、`index.html`：`studioCloudBridge.reset()`（空白設計）與勘查表「＋ 新設計」確認後呼叫 `resetToDefaultFolder()`；`backupAndReplace()` 同步 `caseChanged()`；更新說明文案並將 `drive.js` 與 `app.js` 快取升至 `?v=drive-v4`。
 - 驗證：`drive-test.cjs` 新增 `isCaseOrRevisionFolder`、阻擋巢狀新案、跳過同名案件資料夾及完整 `drive.js` UI 流程模擬（連線優先、誤點跳回上層、`resetToDefaultFolder`、`另存新案` 切回）；`node --check`、`node drive-test.cjs`、`node test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261221-194640-495.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過。
 
+### 2026-12-21 追加 6：案件資料夾名稱精簡為只到日期
+
+- `drive.js`：新增 `formatDate()`（`Asia/Taipei` `YYYY-MM-DD`），`caseFolderName()` 改為 `YYYY-MM-DD｜地點｜姓名 案件名`（內部 `資料版本_` 子資料夾仍保留 `formatStamp()` 時分秒以區分同日版本）。
+- `studio.html`、`index.html`、`drive-test.cjs`：同步文案為「日期｜地點｜姓名 案件名」、更新測試斷言與 `drive.js?v=drive-v5`。
+
 ## 2026-12-18 交接檔瘦身與歷史歸檔
 
 - 將 `2026-12-14` 及更早交接紀錄無損移至 [HANDOFF-2026-12-14-and-earlier.md](docs/handoff-archive/HANDOFF-2026-12-14-and-earlier.md)，並於本檔頂部補上穩定基準、紅線速查與歸檔維護規範，大幅縮減單次讀取量。
