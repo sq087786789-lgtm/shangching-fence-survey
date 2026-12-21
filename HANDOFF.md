@@ -42,6 +42,16 @@
 - `test.cjs`：補測 `8.91 cm` 與 `2 cm` 斷點偵測、自動接合將 `8 → 6` 支且保留 `1.50 m` 門淨開口、修復 `corner=1`／`through=7`、超過 `20 cm` 不誤併。
 - 驗證：`node --check app.js`、`node test.cjs`、`node drive-test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261221-182211-398.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過；隔離本機瀏覽器 `127.0.0.1:18092` 透過實際載入／匯出 JSON 實測提示列、一鍵接合（`8 → 6` 支、門寬 `1.50 m`、零 Console 錯誤）與復原（`6 → 8` 支）。
 
+### 2026-12-21 追加 3：雲端資料夾日期前置命名、僅留最新＋上一版、記憶資料夾與免重複強制授權
+
+- `drive.js`：
+  - 新增 `formatStamp()`，案件資料夾改為 `YYYY-MM-DD_HH-MM-SS｜地點｜姓名 案件名`；`資料版本_` 子資料夾改用 `formatStamp()`。
+  - 新增 `pruneOldRevisions()`，僅在 `sqCurrent`／`sqPrevious` 指標確認更新成功後，將較舊的 `survey-revision` 子資料夾（含先前中斷遺留的未完成版本）移至雲端垃圾桶，僅保留最新 1 份＋上一版 1 份。
+  - `localStorage`（`sq-survey-drive-folder-v1`）僅記憶上次選取的資料夾 ID／名稱（不存 OAuth token）；`requestAccessToken` 由 `prompt:'consent'` 改為 `prompt:''`，重連後自動驗證並套用記憶資料夾（無權限或已刪除則自動清除提醒重選）。
+- `studio.html`、`index.html`、`AGENTS.md`：更新說明文案、同步 `drive.js?v=drive-v2` 及授權規則。
+- `drive-test.cjs`：更新日期前置命名驗證，補測第 3 次儲存清理第 1 版、第 4 次清理中斷版本、僅保留最新＋上一版、`prompt:''` 與不寫入 token。
+- 驗證：`node --check drive.js`、`node --check app.js`、`node drive-test.cjs`、`node test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261221-185157-159.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過（未操作真實 Google 帳號／雲端資料）。
+
 ## 2026-12-18 交接檔瘦身與歷史歸檔
 
 - 將 `2026-12-14` 及更早交接紀錄無損移至 [HANDOFF-2026-12-14-and-earlier.md](docs/handoff-archive/HANDOFF-2026-12-14-and-earlier.md)，並於本檔頂部補上穩定基準、紅線速查與歸檔維護規範，大幅縮減單次讀取量。
