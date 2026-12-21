@@ -569,3 +569,46 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  assert.equal(report.materials.find(r=>r.name.startsWith('立柱 ')).qty,11);
  console.log('PASS symmetric ends, two gate boundaries, cuts, rail and board quantities, bands, reports and CAD');
 }
+{
+ // Opt-in gateWidthMode='center' preserves exact 1.50 m gate center-to-center width and 36.50 m rectangle closure (175 cm ends).
+ const mats=require('./fence-materials.js'),ref=require('./reference-drawing.js'),conf=require('./confirmation.js');
+ const stHtml=fs.readFileSync(require('path').join(__dirname,'studio.html'),'utf8');
+ const stScript=stHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const gCtx={sqFenceMaterials:mats,window:{},document:{getElementById:()=>({getContext:()=>({})})},console};
+ vm.createContext(gCtx);
+ gCtx.window.createFenceReference=ref;
+ vm.runInContext(stScript.slice(0,stScript.indexOf('try{const s=localStorage'))+stScript.match(/function length\([^\n]+/)[0]+stScript.slice(stScript.indexOf('function endpointShared('),stScript.indexOf('function editorValue('))+stScript.slice(stScript.indexOf('const meshNames='),stScript.indexOf('const {cadSVG'))+';const {cadSVG}=window.createFenceReference({length,outputEnabled,spanCount,railLevels,customerReport,accessoryCount});globalThis.gw={validate,setSegmentSpec,findNearUnjoinedEndpoints,specRows,customerReport,gateDisplayedWidth,gateTargetLength,cadSVG};',gCtx);
+ const gw=gCtx.gw;
+ const baseF={style:'clamp',panelType:'',panelGap:3,wallHeight:0,meshOnly:false,existing:false,railCount:3,railLength:3,topFix:'through',postCap:'',meshFix:'band',height:3,spacing:3,postDia:76.3,postLength:3.5,thickness:1.8,railShape:'round',railDia:30,railThickness:1.4,material:'galv',base:'direct',basePreset:'15',baseSize:15,depth:.5,wire:3.4,mesh:57,meshMat:'galv',meshColor:'green',angle:0,direction:1,brace:true,gateType:'single',slideOpen:0};
+ const rect={format:'sq-fence-design',version:1,name:'center-gate-rect',nodes:[
+  {x:0,z:0},{x:36.7,z:0},{x:36.7,z:1.5},{x:36.7,z:35},{x:36.7,z:36.5},{x:0,z:36.5}
+ ],edges:[
+  {...baseF,a:0,b:1},
+  {...baseF,a:1,b:2,style:'gate',height:2,postLength:2.5,postDia:89.1,gateWidthMode:'center',gateTopFill:'auto'},
+  {...baseF,a:2,b:3,spanMode:'ends',cutProfile:'through170'},
+  {...baseF,a:3,b:4,style:'gate',height:2,postLength:2.5,postDia:76.3,gateWidthMode:'center',gateTopFill:'auto'},
+  {...baseF,a:4,b:5},
+  {...baseF,a:5,b:0}
+ ]};
+ gw.validate(rect);
+ assert.equal(gw.findNearUnjoinedEndpoints(rect).length,0,'closed rectangle with center-mode gates has 0 gaps');
+ assert.equal(mats.bayPlan(rect.edges[2],33.5).label,'兩端各 175 cm，中間 300 cm × 10 跨');
+ gw.setSegmentSpec(rect,1,'postDia',76.3);
+ assert.equal(rect.nodes[2].z,1.5,'changing gate postDia in center mode preserves center-to-center length');
+ assert.equal(gw.gateDisplayedWidth(rect.edges[1],rect),1.5);
+ assert.equal(gw.gateTargetLength(rect.edges[1],1.5),1.5);
+ const rep=gw.customerReport(rect);
+ const gateRow=rep.displayRows[1].find(item=>item.key==='gateWidth');
+ assert.equal(gateRow.label,'大門柱心距');
+ assert.equal(gateRow.value,'1.5 m');
+ const svg=gw.cadSVG(rect,1,{front:true,plan:true});
+ assert.ok(svg.includes('大門柱心距 1.5 m'),'CAD SVG front & plan show 大門柱心距 1.5 m');
+ assert.throws(()=>gw.validate({...rect,edges:rect.edges.map((e,i)=>i===1?{...e,gateWidthMode:'bad'}:e)}));
+ // Survey app.js round-trip with gateWidthMode='center'
+ const sv=a.blankDesign();sv.segments[0].length=33.5;sv.segments[0].spacing=3;sv.segments[0].spanMode='ends';sv.segments[0].cutProfile='through170';
+ a.set(sv);const gi=a.insertSegment('gate',0);sv.segments[gi].gateWidthMode='center';delete sv.segments[gi].gateOpening;sv.segments[gi].length=1.5;sv.segments[gi].gatePostDia=89.1;
+ a.validate(sv);assert.equal(a.design().edges[gi].gateWidthMode,'center');
+ const cf=conf.model({...sv,design:a.design()});
+ assert.ok(cf.materials.some(r=>r.name.includes('柱心距 1.5m')),'confirmation report prints 柱心距 1.5m');
+ console.log('PASS gateWidthMode center-to-center option (studio, CAD, validation, survey transfer & confirmation)');
+}

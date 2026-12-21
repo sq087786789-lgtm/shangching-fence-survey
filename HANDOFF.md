@@ -79,6 +79,12 @@
 - `studio.html`：移除 `#studioCloudCard` 長說明文字並將 `#driveCaseStatus` 設為 `hidden`（保留 DOM 相容性），加入 `#driveMessage:empty{display:none}`；移除左側 9 張 `.palette` 卡片的 `<small>` 說明，僅保留圖示與標題並置中對齊。
 - `drive.js`、`index.html`、`drive-test.cjs`：清空初始 `#driveMessage` 提示文字（保留操作回饋與錯誤訊息）；快取升至 `drive.js?v=drive-v7`；新增移除文字斷言。
 
+### 2026-12-21 追加 9：大門新增「門寬計算基準」選用模式（淨開口／柱心距）
+
+- `studio.html`、`app.js`：大門新增 `gateWidthMode` 選項（預設仍為 `'opening'` 淨開口，相容所有舊案），切為 `'center'` 柱心距時直接以兩門柱中心距計長（變更門柱外徑不改變柱心距、不拉扯鄰接端點），並可讓 `36.5 m` 邊長配兩座 `1.50 m` 門＋`33.50 m` 兩端均分剛好得 `兩端各 175 cm，中間 300 cm × 10 跨`。
+- `reference-drawing.js`、`confirmation.js`、`index.html`：同步 CAD 正／平面標註與確認單「大門柱心距 X m（淨開口 Y m）」；快取升至 `?v=gate-width-mode-1`。
+- `test.cjs`：補測 `gateWidthMode='center'` 矩形閉合、`postDia` 變動保持柱心距、`displaySpec`、CAD SVG、不合法值驗證、勘查表帶入與確認單。
+
 ## 2026-12-18 交接檔瘦身與歷史歸檔
 
 - 將 `2026-12-14` 及更早交接紀錄無損移至 [HANDOFF-2026-12-14-and-earlier.md](docs/handoff-archive/HANDOFF-2026-12-14-and-earlier.md)，並於本檔頂部補上穩定基準、紅線速查與歸檔維護規範，大幅縮減單次讀取量。

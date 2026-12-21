@@ -73,8 +73,8 @@
   "files": [
     {
       "path": "index.html",
-      "bytes": 14319,
-      "sha256": "41c32d3c395a3d74b9757ead85e234abb9f18166cdf358aebbd6e269db830225",
+      "bytes": 14340,
+      "sha256": "2bb768b480746d657c93b25ae647b75fc795732e71f9a31b0192d2f96c5e80f1",
       "url": "index.html"
     },
     {
@@ -193,8 +193,8 @@
     },
     {
       "path": "app.js",
-      "bytes": 59377,
-      "sha256": "94419567d9629aaf336f373f248b4af49306d5b6f8b4164e3996e50b9584e655",
+      "bytes": 60604,
+      "sha256": "e7ee1f8c36090d5267fd764af567651f9923ea7c02da6c6cca207d2d9dc34068",
       "url": "app.js"
     },
     {
@@ -229,8 +229,8 @@
     },
     {
       "path": "confirmation.js",
-      "bytes": 33297,
-      "sha256": "427d3a4ca3ba0e6ea0ba36bdfac633c505aee96b0ada388e9a2af0b7e3b1046f",
+      "bytes": 33597,
+      "sha256": "39d4f49d20a4a61ad29fb1d7a08e859c66c8642f921c4f8ef1b867cccda37ae9",
       "url": "confirmation.js"
     },
     {
@@ -241,8 +241,8 @@
     },
     {
       "path": "reference-drawing.js",
-      "bytes": 40012,
-      "sha256": "9bda5e86f582726b0c25ec35c1d81135b8989968b500738a59a38c580a0322da",
+      "bytes": 40371,
+      "sha256": "30e2277b3427151a251e26bd2c37bf7c6051136fc047d8527d42ef67667877c1",
       "url": "reference-drawing.js"
     },
     {
@@ -277,8 +277,8 @@
     },
     {
       "path": "studio.html",
-      "bytes": 179762,
-      "sha256": "f5c5d6a176b178cd7f59f2be66cb4d60eb83c31cdf62256b37fe121f41293a90",
+      "bytes": 181308,
+      "sha256": "8b3bf1b4f0d85050352f29e6b8610e787936bfd098d029341ecc2837e3e4d1d5",
       "url": "studio.html"
     },
     {
@@ -319,14 +319,14 @@
     },
     {
       "path": "HANDOFF.md",
-      "bytes": 18808,
-      "sha256": "20f562a2675429c7bc8a10d6eef0b3b8b3c417ff6fdddf25c93ffae79efe44f4",
+      "bytes": 19665,
+      "sha256": "84a96b51a06c26d29760b2618cb5846094d0b43e8dbed929f3c9b041c7415bea",
       "url": "HANDOFF.md"
     },
     {
       "path": "test.cjs",
-      "bytes": 92278,
-      "sha256": "aaeb01ad71d937c97b158f6116a2298347d569bbab113d4e6f9addae6ff2d8d9",
+      "bytes": 96135,
+      "sha256": "90175f76371c11164f4bae556be95ef2512c35e1a1c3b5938c737302694a6d59",
       "url": "test.cjs"
     },
     {
