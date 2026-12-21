@@ -96,6 +96,11 @@
 - `studio.html`：移除 `endDrag()` 在 `!drag.moved` 點擊端點圈圈時自動 `detachEndpoint` 的行為（改僅由「分開 A 端／B 端／兩端分開」按鈕手動分開）；`sync()` 記錄 `#length.dataset.syncedValue`，`commitEditor()` 僅在使用者實際修改長度輸入欄時才呼叫 `resizeSegment()`，徹底修正切到別段再切回造成 `0.002 cm` 微幅位移與誤拆端點；於載入（`localStorage`、JSON 匯入、`applyExternalState`）、拖曳、改長與快轉後自動接合 `<= 5 mm` 重疊端點；`syncNearJoinBanner()` 僅提示會造成重複立柱的 `> 5 mm` 間隙。
 - `fence-materials.js`、`index.html`、`test.cjs`：`bayPlan()` 標籤改用 `toFixed(2)`（`bayCm`）消除 `185.002 cm` 浮點尾數（保留 `0.01 cm` 精度），快取升至 `fence-materials.js?v=auto-join-fix-1`；補測 `bayCm`、`<= 5 mm` 自動接合與 `syncedValue` / 移除點擊拆點驗證。
 
+### 2026-12-21 追加 12：隱藏狀態列、合併端點工具列並放大畫布區域
+
+- `studio.html`、`mobile-view.css`：將 `.workspaceStatus`（`#editingStatus`）設為 `hidden`（保留 DOM 相容性）；將原 `.endpoint-tools`（`第 1 段`、`A/B 端`、`拖曳轉向`、`接點／方向 ▾` 與 `#endpointMenu`）整併進 `.workspaceTools`；壓縮桌機頁首為單列（`48 px`）、工具列收斂為兩列（`72.8 px`），`1280×800` 畫布高度提升至 `551.8 px`；同步修正手機 `390×844` 未展開工具前 `.workspaceTools` 水平溢位（改 `flex-wrap:wrap`）；快取升至 `mobile-view.css?v=compact-canvas-1`。
+- 驗證：`node build-handoff.cjs`、`node drive-test.cjs`、`node test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261221-212910-889.json`）、`git -c core.whitespace=cr-at-eol diff --check` 及隔離本機瀏覽器 `1280×800`／`960×720`／`390×844`（零錯誤、零遮擋、零水平捲動）全通過。
+
 ## 2026-12-18 交接檔瘦身與歷史歸檔
 
 - 將 `2026-12-14` 及更早交接紀錄無損移至 [HANDOFF-2026-12-14-and-earlier.md](docs/handoff-archive/HANDOFF-2026-12-14-and-earlier.md)，並於本檔頂部補上穩定基準、紅線速查與歸檔維護規範，大幅縮減單次讀取量。
