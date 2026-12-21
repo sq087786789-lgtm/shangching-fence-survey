@@ -21,7 +21,7 @@ const kbBeforeGuards=kbSnapshot();for(const extra of [{repeat:true},{isComposing
 {
 const uiElements={},uiBody=new Set(),uiCalls={scroll:0,fit:0};
 const uiDocument={body:{classList:{contains:name=>uiBody.has(name),toggle(name,on){on?uiBody.add(name):uiBody.delete(name)}}},getElementById:id=>uiElements[id]??=(id==='scene'?{getContext:()=>({})}:{scrollIntoView(){uiCalls.scroll++}})};
-const ui={document:uiDocument,window:{matchMedia:()=>({matches:ui.mobile})},mobile:false,allowCommit:true,persist(){},draw(){},toast(){},fit(){uiCalls.fit++}};
+const ui={document:uiDocument,window:{matchMedia:()=>({matches:ui.mobile})},mobile:false,allowCommit:true,lastToast:'',persist(){},draw(){},toast(t){ui.lastToast=t;},fit(){uiCalls.fit++}};
 vm.createContext(ui);
 const uiFunctions=['length','round','change','undo','add','applyStyle','segmentDisplayName','syncEditingState','addTopComponent'].map(name=>studioScript.match(new RegExp('^function '+name+'\\([^\\n]+','m'))[0]).join('\n');
 vm.runInContext(studioScript.slice(0,studioScript.indexOf('try{const s=localStorage'))+';const clone=o=>JSON.parse(JSON.stringify(o));function sync(){syncEditingState();}function commitEditor(){return globalThis.allowCommit;}function setInteraction(mode){interactionMode=mode;syncEditingState();}'+uiFunctions+'\n'+studioScript.match(/\$\('addMeshTop'\)\.onclick=[^\n]+/)[0],ui);
@@ -36,6 +36,24 @@ vm.runInContext("state={format:'sq-fence-design',version:1,name:'空白',nodes:[
 ui.allowCommit=true;uiElements.addSlidingTop.onclick();assert.equal(uiSnapshot().state.edges.length,1);assert.equal(uiElements.editMode.disabled,false);
 const beforeMesh=uiSnapshot();uiElements.addMeshTop.onclick();assert.equal(uiSnapshot().state.edges.at(-1).meshOnly,true);assert.deepEqual(uiSnapshot().state.edges.slice(0,-1),beforeMesh.state.edges);vm.runInContext('undo()',ui);assert.deepEqual(uiSnapshot().state,beforeMesh.state);
 vm.runInContext("applyStyle('meshOnly',0)",ui);assert.equal(uiSnapshot().state.edges[0].meshOnly,true);vm.runInContext("applyStyle('clamp',0)",ui);assert.equal(uiSnapshot().state.edges[0].meshOnly,false);vm.runInContext("applyStyle('meshOnly',0);applyStyle('gate',0)",ui);assert.equal(uiSnapshot().state.edges[0].meshOnly,false);assert.equal(uiSnapshot().state.edges[0].style,'gate');
+// Extend from currently selected segment and A/B endpoint outward along that segment's direction.
+vm.runInContext('state=sample();selected=0;activeEnd="a";history=[];future=[];syncEditingState();',ui);
+const beforeA=uiSnapshot();
+assert.ok(uiElements.editingStatus.textContent.includes('A 端延續'));
+uiElements.addGateTop.onclick();
+const afterA=uiSnapshot(),newGateA=afterA.state.edges.at(-1);
+assert.equal(newGateA.a,beforeA.state.edges[0].a,'new gate attaches to selected segment A end');
+assert.ok(afterA.state.nodes[newGateA.b].x<afterA.state.nodes[newGateA.a].x,'extends outward away from B end');
+assert.equal(vm.runInContext('activeEnd',ui),'b','activeEnd moves to new segment outer B end');
+assert.ok(ui.lastToast.includes('第 1 段 A 端'),'toast confirms extension source');
+vm.runInContext('undo()',ui);assert.deepEqual(uiSnapshot().state,beforeA.state);
+vm.runInContext('selected=1;activeEnd="b";',ui);
+const beforeB=uiSnapshot();
+vm.runInContext("add('clamp')",ui);
+const afterB=uiSnapshot(),newFenceB=afterB.state.edges.at(-1);
+assert.equal(newFenceB.a,beforeB.state.edges[1].b,'new fence attaches to selected segment B end');
+assert.ok(afterB.state.nodes[newFenceB.b].x>afterB.state.nodes[newFenceB.a].x,'extends outward along segment 2');
+vm.runInContext('undo()',ui);assert.deepEqual(uiSnapshot().state,beforeB.state);
 console.log('PASS top gate/sliding actions append without replacing existing segments, select editing mode, undo, mobile editor navigation, invalid edit guard and empty design');
 }
 {const previousSurvey=JSON.parse(vm.runInContext("JSON.stringify(data)",context));
