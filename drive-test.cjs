@@ -60,9 +60,11 @@ async function run(){
  const list=await (await mock.fetch('https://www.googleapis.com/drive/v3/files?'+new URLSearchParams({q:"'root-test' in parents",pageSize:'1'}))).json();assert.ok(list.nextPageToken);const next=await (await mock.fetch('https://www.googleapis.com/drive/v3/files?'+new URLSearchParams({q:"'root-test' in parents",pageSize:'1',pageToken:list.nextPageToken}))).json();assert.notEqual(next.files[0].id,list.files[0].id);
  const studioHtml=fs.readFileSync(path.join(__dirname,'studio.html'),'utf8');
  assert.equal((studioHtml.match(/id="project"/g)||[]).length,1,'studio.html should have exactly one #project input');
- for(const removed of ['id="example"','載入示範配置','快速開始','接點／方向進階','id="studioClient"','id="studioAddress"','客戶姓名（選填）','地點（選填）']){
+ for(const removed of ['id="example"','載入示範配置','快速開始','接點／方向進階','id="studioClient"','id="studioAddress"','客戶姓名（選填）','地點（選填）','只有按下儲存才上傳','拖到空地延伸','板間淨距可調']){
   assert.ok(!studioHtml.includes(removed),'studio.html should no longer include '+removed);
  }
+ assert.ok(studioHtml.includes('id="driveCaseStatus" class="studioCloudHelp" hidden'),'driveCaseStatus should be hidden in studio.html');
+ assert.ok(!driveSource.includes('雲端需連網並登入 Google。本機案件不會自動上傳。'),'drive.js should clear initial idle message');
  assert.match(studioHtml,/<header>[\s\S]*?<label for="project">案件名稱<\/label><input id="project"/);
  assert.match(studioHtml,/drive-config\.js/);assert.match(studioHtml,/drive\.js/);
  for(const controlId of ['studioCloudCard','driveConnect','driveFolder','driveSave','driveSaveAs','driveLoad','driveImport','driveDisconnect','driveCases','driveMore','drivePrevious','driveRestore','driveCaseStatus','driveFolderName','driveResult','driveSearch','driveSearchCount','driveDialog','driveClose','driveMessage']){

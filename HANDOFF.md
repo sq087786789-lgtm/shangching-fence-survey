@@ -74,6 +74,11 @@
 - `studio.html`：移除 `#studioCloudCard` 內的 `客戶姓名（選填）`（`#studioClient`）與 `地點（選填）`（`#studioAddress`）輸入欄，保留 `studioCloudBridge` 內部 `meta.client`／`meta.address` 以免從雲端編輯勘查案時遺失既有資料；說明文案改為「日期｜案件名」。
 - `drive.js`、`index.html`、`drive-test.cjs`：`caseFolderName()` 省略空的地點／姓名（不再出現 `未填地點｜未填姓名`），快取升至 `drive.js?v=drive-v6`；更新測試驗證無 `#studioClient`／`#studioAddress` 且勘查案重存時仍保留既有 `client`／`address`。
 
+### 2026-12-21 追加 8：精簡工作室雲端說明與左側配置卡片標題
+
+- `studio.html`：移除 `#studioCloudCard` 長說明文字並將 `#driveCaseStatus` 設為 `hidden`（保留 DOM 相容性），加入 `#driveMessage:empty{display:none}`；移除左側 9 張 `.palette` 卡片的 `<small>` 說明，僅保留圖示與標題並置中對齊。
+- `drive.js`、`index.html`、`drive-test.cjs`：清空初始 `#driveMessage` 提示文字（保留操作回饋與錯誤訊息）；快取升至 `drive.js?v=drive-v7`；新增移除文字斷言。
+
 ## 2026-12-18 交接檔瘦身與歷史歸檔
 
 - 將 `2026-12-14` 及更早交接紀錄無損移至 [HANDOFF-2026-12-14-and-earlier.md](docs/handoff-archive/HANDOFF-2026-12-14-and-earlier.md)，並於本檔頂部補上穩定基準、紅線速查與歸檔維護規範，大幅縮減單次讀取量。

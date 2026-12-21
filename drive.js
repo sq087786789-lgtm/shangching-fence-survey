@@ -270,6 +270,6 @@ root.surveyDrive={start({snapshot,restore,getIdentity=()=>({}),saved=()=>true}){
  $('driveClose').onclick=()=>{if(!busy)$('driveDialog').close()};$('driveDialog').addEventListener('cancel',event=>{if(busy)event.preventDefault()});
  $('driveDisconnect').onclick=()=>{const previous=token;token='';expires=0;choices=[];$('driveFolderName').textContent=folder?folder.name+'（重連後自動套用）':'尚未選擇資料夾';$('driveResult').hidden=true;controls();if(previous)root.google?.accounts?.oauth2.revoke(previous,()=>{});message('已中斷 Google 連線，本機案件仍保留。')};
  $('driveFolderName').textContent=folder?folder.name+'（連線後自動套用）':'尚未選擇資料夾';
- controls();message('雲端需連網並登入 Google。本機案件不會自動上傳。');
+ controls();message('');
 }};
 })(typeof window==='undefined'?globalThis:window);
