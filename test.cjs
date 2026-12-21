@@ -628,5 +628,27 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  a.validate(sv);assert.equal(a.design().edges[gi].gateWidthMode,'center');
  const cf=conf.model({...sv,design:a.design()});
  assert.ok(cf.materials.some(r=>r.name.includes('柱心距 1.5m')),'confirmation report prints 柱心距 1.5m');
+ // bayCm removes sub-0.01 cm floating-point noise without hiding real 0.01 cm differences.
+ assert.equal(mats.bayPlan(rect.edges[2],36.70004).label,'兩端各 185 cm，中間 300 cm × 11 跨');
+ assert.equal(mats.bayPlan(rect.edges[2],33.4842).label,'兩端各 174.21 cm，中間 300 cm × 10 跨');
+ // Clicking a node must never auto-detach, and commitEditor must skip resize when #length is unchanged from syncedValue.
+ assert.ok(!stScript.includes('if(!drag.moved&&!drag.cancelled){detachEndpoint('),'clicking node must not detach endpoint');
+ assert.ok(stScript.includes("lengthEl.dataset.syncedValue")||stScript.includes("dataset.syncedValue"),'commitEditor guards resize using syncedValue');
+ // autoJoinNearEndpoints(s, 0.005) merges overlapping <= 5 mm endpoints while preserving > 5 mm gaps.
+ const overlap={format:'sq-fence-design',version:1,name:'overlap',nodes:[
+  {x:0,z:0},{x:36.7,z:0},{x:36.70004,z:0},{x:36.70004,z:1.5},{x:36.72004,z:1.5},{x:36.72004,z:5}
+ ],edges:[
+  {...baseF,a:0,b:1},{...baseF,a:2,b:3,style:'gate',gateWidthMode:'center'},{...baseF,a:4,b:5}
+ ]};
+ assert.equal(gw.findNearUnjoinedEndpoints(overlap).length,2);
+ const mergedTight=stHtml.match(/function autoJoinNearEndpoints\([\s\S]*?\n\}/);
+ assert.ok(mergedTight);
+ const ajCtx={validate:gw.validate,findNearUnjoinedEndpoints:gw.findNearUnjoinedEndpoints,Math,Set,Map};
+ vm.createContext(ajCtx);
+ vm.runInContext(mergedTight[0]+';globalThis.autoJoinNearEndpoints=autoJoinNearEndpoints;',ajCtx);
+ assert.equal(ajCtx.autoJoinNearEndpoints(overlap,.005).merged,1,'<= 5 mm overlap auto-joins');
+ assert.equal(overlap.edges[0].b,overlap.edges[1].a,'edge 0 and gate now share node');
+ assert.notEqual(overlap.edges[1].b,overlap.edges[2].a,'2 cm gap untouched at 5 mm threshold');
+ assert.equal(ajCtx.autoJoinNearEndpoints(overlap,.2).merged,1,'2 cm gap still joins via 20 cm repair');
  console.log('PASS gateWidthMode center-to-center option (studio, CAD, validation, survey transfer & confirmation)');
 }

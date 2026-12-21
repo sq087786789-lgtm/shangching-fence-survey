@@ -91,6 +91,11 @@
 - `test.cjs`：補測從第 1 段 A 端接大門（朝 -X 外側延伸且 toast 含 `第 1 段 A 端`）、從第 2 段 B 端接圍籬及復原。
 - 介面微調：`studio.html` 將 `#gatefields`（門寬計算基準、門上方補圍籬、開啟角度、開啟方式等）移至「構件樣式」下拉選單正下方，保留所有欄位 ID 與隱藏條件。
 
+### 2026-12-21 追加 11：修正點選切段誤拆端點、自動接合重疊點與消除 0.002 cm 浮點尾數
+
+- `studio.html`：移除 `endDrag()` 在 `!drag.moved` 點擊端點圈圈時自動 `detachEndpoint` 的行為（改僅由「分開 A 端／B 端／兩端分開」按鈕手動分開）；`sync()` 記錄 `#length.dataset.syncedValue`，`commitEditor()` 僅在使用者實際修改長度輸入欄時才呼叫 `resizeSegment()`，徹底修正切到別段再切回造成 `0.002 cm` 微幅位移與誤拆端點；於載入（`localStorage`、JSON 匯入、`applyExternalState`）、拖曳、改長與快轉後自動接合 `<= 5 mm` 重疊端點；`syncNearJoinBanner()` 僅提示會造成重複立柱的 `> 5 mm` 間隙。
+- `fence-materials.js`、`index.html`、`test.cjs`：`bayPlan()` 標籤改用 `toFixed(2)`（`bayCm`）消除 `185.002 cm` 浮點尾數（保留 `0.01 cm` 精度），快取升至 `fence-materials.js?v=auto-join-fix-1`；補測 `bayCm`、`<= 5 mm` 自動接合與 `syncedValue` / 移除點擊拆點驗證。
+
 ## 2026-12-18 交接檔瘦身與歷史歸檔
 
 - 將 `2026-12-14` 及更早交接紀錄無損移至 [HANDOFF-2026-12-14-and-earlier.md](docs/handoff-archive/HANDOFF-2026-12-14-and-earlier.md)，並於本檔頂部補上穩定基準、紅線速查與歸檔維護規範，大幅縮減單次讀取量。

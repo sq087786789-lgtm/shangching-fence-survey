@@ -185,7 +185,8 @@ function bayPlan(e,L=e.length){
  const groups=!split?[{span:first,qty:count}]:ends?
   [{span:first,qty:2,part:'ends'},{span:e.spacing,qty:count-2,part:'middle'}]:
   [{span:first,qty:count-1},{span:last,qty:1,part:'tail'}];
- const label=mode!=='ends'?'':split?'兩端各 '+toCm(first)+' cm，中間 '+toCm(e.spacing)+' cm × '+(count-2)+' 跨':toCm(first)+' cm × '+count+' 跨';
+ const bayCm=metres=>Number((metres*100).toFixed(2));
+ const label=mode!=='ends'?'':split?'兩端各 '+bayCm(first)+' cm，中間 '+bayCm(e.spacing)+' cm × '+(count-2)+' 跨':bayCm(first)+' cm × '+count+' 跨';
  return {count,first,last,at,ratio,groups,label};
 }
 function cutSizes(e,L=e.length){
