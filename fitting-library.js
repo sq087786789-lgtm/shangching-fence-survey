@@ -4,7 +4,7 @@ const items=[{"id":"tail","name":"尾管夾","original":"尾管夾.jpg","src":"a
 let visible=true;const used=new Set(),pickerUpdates=new Set();
 function syncSelection(){selected.clear();if(visible)for(const id of used)selected.add(id);for(const update of pickerUpdates)update();}
 // All pipe cap choices share the supplied generic cap drawing.
-const fittingId=key=>key==='rubberCap'||key==='galvanizedCap'||key==='stainlessCap'?'cap':key;
+const fittingId=key=>key==='rubberCap'||key==='galvanizedCap'||key==='stainlessCap'?'cap':String(key).startsWith('band')?'band':key;
 function setUsed(parts=[]){const next=new Set(parts.filter(p=>Number(p.total??p.qty??0)>0).map(p=>fittingId(p.key??p.id)).filter(id=>items.some(i=>i.id===id))),changed=next.size!==used.size||[...next].some(id=>!used.has(id));used.clear();for(const id of next)used.add(id);syncSelection();return changed;}
 function setVisible(value){visible=!!value;syncSelection();}
 const imageURL=item=>item.src+'?v='+item.sha256.slice(0,12);

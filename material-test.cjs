@@ -83,3 +83,138 @@ console.log('PASS span quantity 12/3×2=8, per-segment rounding and spec groups,
  second.turn=90;assert.equal(part(api.design(),'link'),2,'corner splits the run');
  second.postCap='rubber';assert.equal(part(api.design(),'ring'),3);assert.equal(part(api.design(),'rubberCap'),1,'a shared post uses one cap, with ring taking priority');
 }
+// Spec-split post & rail band clamps, studio rail card & outputs, fitting mapping and confirmation classification.
+{
+ // 1. Single fence segment with distinct post/rail diameters.
+ const job=single(12,2);Object.assign(job.segments[0],{spacing:2,postDia:48.6,railDia:30,postLength:2,meshFix:'band'});
+ let d=api.design(),acc=materials.accessoryCount(d);
+ assert.equal(acc.bandItems.length,2);
+ assert.deepEqual(acc.bandItems.map(i=>[i.key,i.name,i.automatic,i.total]),[
+  ['band_post_48p6','立柱束夾（Ø48.6 mm）',21,21],
+  ['band_rail_30','橫桿束夾（Ø30 mm）',24,24]
+ ]);
+ assert.equal(acc.bandItems.reduce((n,i)=>n+i.automatic,0),acc.items.find(i=>i.key==='band').automatic);
+ assert.equal(acc.bandSummary.postTotal,21);assert.equal(acc.bandSummary.railTotal,24);assert.equal(acc.bandSummary.total,45);
+
+ // 2. Same diameter for post and rail must STILL remain separate.
+ job.segments[0].railDia=48.6;
+ d=api.design();acc=materials.accessoryCount(d);
+ assert.deepEqual(acc.bandItems.map(i=>[i.key,i.name,i.automatic]),[
+  ['band_post_48p6','立柱束夾（Ø48.6 mm）',21],
+  ['band_rail_48p6','橫桿束夾（Ø48.6 mm）',24]
+ ]);
+
+ // 3. Mixed fence segments: 4 separate spec rows; shared post takes larger diameter (60.5).
+ job.segments[0].length=4;job.segments[0].railDia=30;
+ api.insertSegment('fence',0);
+ Object.assign(job.segments[1],{length:4,spacing:2,postDia:60.5,railDia:38,postLength:2,meshFix:'band'});
+ d=api.design();acc=materials.accessoryCount(d);
+ assert.deepEqual(acc.bandItems.map(i=>[i.key,i.automatic]),[
+  ['band_post_48p6',6],
+  ['band_post_60p5',9],
+  ['band_rail_30',8],
+  ['band_rail_38',8]
+ ]);
+ assert.equal(acc.bandSummary.total,31);
+
+ // 4. Fence touching a gate (round and square gate post).
+ for(const shape of ['round','square']){
+  const gJob=single(4,2);Object.assign(gJob.segments[0],{spacing:2,postDia:48.6,railDia:30,postLength:2,meshFix:'band'});
+  const gi=api.insertSegment('gate',0);
+  Object.assign(gJob.segments[gi],{gatePostDia:89.1,gatePostShape:shape});
+  const gd=api.design(),ga=materials.accessoryCount(gd);
+  const expectedPostKey=shape==='square'?'band_post_89p1_sq':'band_post_89p1';
+  const expectedPostName=shape==='square'?'立柱束夾（□89.1 mm）':'立柱束夾（Ø89.1 mm）';
+  assert.deepEqual(ga.bandItems.map(i=>[i.key,i.name,i.automatic]),[
+   ['band_post_48p6','立柱束夾（Ø48.6 mm）',6],
+   [expectedPostKey,expectedPostName,3],
+   ['band_rail_30','橫桿束夾（Ø30 mm）',8]
+  ]);
+  assert.equal(ga.bandSummary.postAuto,9,'shared gate junction post still counts once');
+ }
+
+ // 5. Simple fence (railCount: 0, meshFix: 'band') -> only post bands.
+ const simpleJob=single(4,0);Object.assign(simpleJob.segments[0],{spacing:2,postDia:48.6,postLength:2,meshFix:'band'});
+ const sd=api.design(),sa=materials.accessoryCount(sd);
+ assert.deepEqual(sa.bandItems.map(i=>[i.key,i.automatic]),[['band_post_48p6',9]]);
+ assert.equal(sa.bandSummary.railAuto,0);
+
+ // 6. Per-spec adjustments, clamping, and legacy band adjustment compatibility.
+ const adjJob=single(4,2);Object.assign(adjJob.segments[0],{spacing:2,postDia:48.6,railDia:30,postLength:2,meshFix:'band'});
+ adjJob.accessoryAdjustments={band_post_48p6:3,band_rail_30:-2};
+ api.validate(adjJob);
+ let ad=api.design(),aa=materials.accessoryCount(ad);
+ assert.equal(aa.bandItems.find(i=>i.key==='band_post_48p6').total,12);
+ assert.equal(aa.bandItems.find(i=>i.key==='band_rail_30').total,6);
+ assert.equal(aa.bandSummary.total,18);
+ assert.equal(aa.items.find(i=>i.key==='band').total,18);
+ // Negative clamping on post must not eat into rail total.
+ adjJob.accessoryAdjustments={band_post_48p6:-100,band_rail_30:0};
+ aa=materials.accessoryCount(api.design());
+ assert.equal(aa.bandItems.find(i=>i.key==='band_post_48p6').total,0);
+ assert.equal(aa.bandItems.find(i=>i.key==='band_rail_30').total,8);
+ assert.equal(aa.bandSummary.total,8);
+ // Legacy aggregate adjustment remains supported.
+ adjJob.accessoryAdjustments={band:-5};
+ aa=materials.accessoryCount(api.design());
+ assert.equal(aa.bandSummary.legacyAdjustment,-5);
+ assert.equal(aa.items.find(i=>i.key==='band').total,12);
+ assert.ok(aa.displayItems.some(i=>i.legacyBand&&i.total===-5));
+ // Confirmation classifies legacy negative safely via aggregate band row.
+ const legacyModel=report.model({...adjJob,design:api.design()});
+ assert.equal(legacyModel.materialSections.find(s=>s.key==='parts').rows.find(r=>r.name==='束夾').qty,12);
+ // Normal spec-split confirmation classifies under 配件資訊 only.
+ adjJob.accessoryAdjustments={band_post_48p6:1};
+ const splitModel=report.model({...adjJob,design:api.design()});
+ const partsSec=splitModel.materialSections.find(s=>s.key==='parts'),fenceSec=splitModel.materialSections.find(s=>s.key==='fence');
+ assert.ok(partsSec.rows.some(r=>r.name==='立柱束夾（Ø48.6 mm）'&&r.qty===10));
+ assert.ok(partsSec.rows.some(r=>r.name==='橫桿束夾（Ø30 mm）'&&r.qty===8));
+ assert.ok(!fenceSec.rows.some(r=>r.name.includes('束夾')));
+
+ // 7. Validation & adjustment key guards.
+ assert.equal(materials.isAdjustmentKey('band_post_48p6'),true);
+ assert.equal(materials.isAdjustmentKey('band_rail_38_sq'),true);
+ assert.equal(materials.isAdjustmentKey('band_post_u'),true);
+ assert.equal(materials.isAdjustmentKey('band_bad_key'),false);
+ assert.throws(()=>api.validate({...adjJob,accessoryAdjustments:{band_bad_key:1}}));
+ assert.throws(()=>api.validate({...adjJob,accessoryAdjustments:{band_post_48p6:1.5}}));
+
+ // 8. studio.html integration: #rails card, imageTotalLines, customerReport/csv/imageExtraLines, part-band toggle.
+ const studioHtml=fs.readFileSync(__dirname+'/studio.html','utf8');
+ assert.ok(studioHtml.includes('id="rails"')&&studioHtml.includes('橫桿數量'));
+ assert.ok(studioHtml.includes('id="bandAccessoryRows"'));
+ const studioInline=studioHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const sc={window:{},document:{getElementById:()=>({getContext:()=>({})})},sqFenceMaterials:materials};
+ vm.createContext(sc);
+ vm.runInContext(
+  studioInline.slice(0,studioInline.indexOf('try{const s=localStorage'))+
+  studioInline.match(/function length\([^\n]+/)[0]+
+  studioInline.slice(studioInline.indexOf('const meshNames='),studioInline.indexOf('const {cadSVG'))+
+  ';globalThis.st={sample,customerReport,csv,imageTotalLines,imageExtraLines,validate};',
+  sc
+ );
+ const stSample=sc.st.sample();
+ stSample.edges[0].meshFix='band';stSample.edges[0].postDia=48.6;stSample.edges[0].railDia=30;
+ stSample.outputFields={};
+ assert.deepEqual(Array.from(sc.st.imageTotalLines(stSample,{total:'16 m',posts:'8 支',rails:'12 支',area:'12 m',gates:'1 組'})),[
+  '本次施工長度 16 m','新增立柱／門柱 8 支','橫桿數量 12 支','菱形網長度 12 m','大門 1 組'
+ ]);
+ assert.ok(!sc.st.imageTotalLines(stSample,{total:'16 m',posts:'8 支',area:'12 m',gates:'1 組'}).some(t=>t.includes('橫桿數量')));
+ const stRep=sc.st.customerReport(stSample);
+ assert.ok(stRep.accessories.some(i=>i.name==='立柱束夾（Ø48.6 mm）'&&i.total>0));
+ assert.ok(stRep.accessories.some(i=>i.name==='橫桿束夾（Ø30 mm）'&&i.total>0));
+ const stCsv=sc.st.csv(stSample),stExtra=sc.st.imageExtraLines(stSample,true).join('\n');
+ assert.ok(stCsv.includes('立柱束夾（Ø48.6 mm）')&&stCsv.includes('橫桿束夾（Ø30 mm）'));
+ assert.ok(stExtra.includes('立柱束夾（Ø48.6 mm）')&&stExtra.includes('橫桿束夾（Ø30 mm）'));
+ stSample.outputFields={'part-band':false,rails:false};
+ assert.ok(!sc.st.customerReport(stSample).accessories.some(i=>i.name.includes('束夾')));
+ assert.ok(!sc.st.imageTotalLines(stSample,{total:'16 m',posts:'8 支',rails:'12 支',area:'12 m',gates:'1 組'}).some(t=>t.includes('橫桿數量')));
+
+ // 9. fitting-library maps spec-split band keys to the 'band' drawing.
+ const flScope={module:{exports:{}},Event,dispatchEvent(){},document:{querySelectorAll:()=>[],getElementById:()=>null,createElement:()=>({style:{},append(){},setAttribute(){}})},Image:class{constructor(){this.naturalWidth=100;this.naturalHeight=100}set src(v){setImmediate(()=>this.onload())}}};
+ vm.createContext(flScope);
+ vm.runInContext(fs.readFileSync(__dirname+'/fitting-library.js','utf8'),flScope);
+ flScope.module.exports.setUsed([{key:'band_post_48p6',total:6},{key:'band_rail_30',total:8}]);
+ assert.deepEqual(Array.from(flScope.module.exports.selectedItems().map(i=>i.id)),['band']);
+ console.log('PASS spec-split post/rail band clamps, mixed/gate/simple cases, per-spec & legacy adjustments, validation, studio rail card/outputs, confirmation parts grouping and fitting-library mapping');
+}

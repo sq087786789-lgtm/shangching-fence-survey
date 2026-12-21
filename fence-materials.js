@@ -139,6 +139,30 @@ const names={through:'橫通管夾',tail:'尾管夾',ring:'環帽',link:'結合�
 const meshFixNames={wire:'白鐵線固定',band:'束夾固定',plate:'白鐵片固定'};
 const capKeys={rubber:'rubberCap',galvanized:'galvanizedCap',stainless:'stainlessCap',ring:'ring'};
 const capNames=Object.fromEntries(Object.entries(capKeys).map(([type,key])=>[type,names[key]]));
+const bandKeyPattern=/^band_(post|rail)_(u|\d+(?:p\d+)?)(?:_sq)?$/;
+function isAdjustmentKey(key){return Object.hasOwn(names,key)||bandKeyPattern.test(key);}
+function bandSpec(role,dia,shape='round'){
+ const validDia=Number.isFinite(dia)&&dia>0?Number(Number(dia).toFixed(2)):null;
+ const sq=shape==='square';
+ const diaKey=validDia==null?'u':String(validDia).replaceAll('.','p');
+ const key='band_'+role+'_'+diaKey+(sq?'_sq':'');
+ const spec=validDia==null?'待確認':(sq?'□':'Ø')+validDia+' mm';
+ const roleLabel=role==='post'?'立柱':'橫桿';
+ return {key,parentKey:'band',role,roleLabel,dia:validDia,shape:sq?'square':'round',spec,name:roleLabel+'束夾（'+spec+'）'};
+}
+function parseBandKey(key){
+ const m=bandKeyPattern.exec(key);if(!m)return null;
+ const role=m[1],dia=m[2]==='u'?null:Number(m[2].replace('p','.')),shape=key.endsWith('_sq')?'square':'round';
+ return bandSpec(role,dia,shape);
+}
+function sortBandItems(list){
+ return list.slice().sort((a,b)=>{
+  if(a.role!==b.role)return a.role==='post'?-1:1;
+  if(a.dia!==b.dia){if(a.dia==null)return 1;if(b.dia==null)return -1;return a.dia-b.dia;}
+  if(a.shape!==b.shape)return a.shape==='round'?-1:1;
+  return 0;
+ });
+}
 // Store geometry in metres and convert only at the display boundary.
 const toCm=metres=>Number((metres*100).toFixed(3));
 const ringTop=e=>(e.postCap||e.topFix)==='ring';
@@ -216,7 +240,39 @@ function railGroups(s,specs=s.edges){
  return [...groups.values()];
 }
 function meshFittings(s,key,auto){
- if(!s.edges.some(e=>!e.existing&&!e.meshOnly&&e.style!=='gate'&&(e.postCap||e.meshFix==='band')))return;
+ const bandBuckets=new Map(),previewSpecs=new Map();
+ const addBucket=(map,info,qty)=>{const cur=map.get(info.key);if(cur)cur.automatic+=qty;else map.set(info.key,{...info,automatic:qty});};
+ const postSpecs=new Map();
+ for(const e of s.edges){
+  if(e.existing||e.meshOnly&&e.style!=='gate')continue;
+  const a=s.nodes[e.a],b=s.nodes[e.b],L=length(e,s),{count:n,ratio}=bayPlan(e,L);
+  const isGate=(e.style||e.type)==='gate',shape=isGate?(e.postShape??'round'):'round',dia=Number.isFinite(e.postDia)&&e.postDia>0?e.postDia:null;
+  for(let j=0;j<=n;j++){
+   const k=key({x:a.x+(b.x-a.x)*ratio(j),z:a.z+(b.z-a.z)*ratio(j)},e);
+   const prev=postSpecs.get(k);
+   if(!prev){postSpecs.set(k,{dia,shape,isGate});}
+   else{
+    const nextShape=isGate?shape:prev.isGate?prev.shape:shape;
+    const nextDia=dia!=null&&prev.dia!=null?Math.max(prev.dia,dia):(dia??prev.dia);
+    postSpecs.set(k,{dia:nextDia,shape:nextShape,isGate:prev.isGate||isGate});
+   }
+  }
+ }
+ for(const e of s.edges){
+  if(e.existing||e.meshOnly||(e.style||e.type)==='gate'||e.panelType)continue;
+  const a=s.nodes[e.a],b=s.nodes[e.b],L=length(e,s),{count:n,ratio}=bayPlan(e,L);
+  for(let j=0;j<=n;j++){
+   const k=key({x:a.x+(b.x-a.x)*ratio(j),z:a.z+(b.z-a.z)*ratio(j)},e);
+   const ps=postSpecs.get(k)||{dia:e.postDia,shape:'round'};
+   const info=bandSpec('post',ps.dia,ps.shape);
+   if(!previewSpecs.has(info.key))previewSpecs.set(info.key,info);
+  }
+  if((e.railCount??2)>0){
+   const info=bandSpec('rail',e.railDia??null,e.railShape??'round');
+   if(!previewSpecs.has(info.key))previewSpecs.set(info.key,info);
+  }
+ }
+ if(!s.edges.some(e=>!e.existing&&!e.meshOnly&&e.style!=='gate'&&(e.postCap||e.meshFix==='band')))return {bandBuckets,previewSpecs};
  const capPosts=new Map(),bandPosts=new Map(),existingPosts=new Set();
  for(const e of s.edges){
   const a=s.nodes[e.a],b=s.nodes[e.b],L=length(e,s),{count:n,ratio,groups}=bayPlan(e,L);
@@ -227,16 +283,31 @@ function meshFittings(s,key,auto){
    if(e.existing||e.meshOnly){existingPosts.add(k);continue;}
    const cap=e.postCap||(active(e)&&ringTop(e)?'ring':'');
    if(cap&&(cap==='ring'||!capPosts.has(k)))capPosts.set(k,cap);
-   if(!e.panelType&&e.meshFix==='band')bandPosts.set(k,Math.max(bandPosts.get(k)||0,Math.ceil((e.postLength??2)*1.5-1e-8)));
+   if(!e.panelType&&e.meshFix==='band'){
+    const ps=postSpecs.get(k)||{dia:e.postDia,shape:'round'};
+    const prev=bandPosts.get(k);
+    const count=Math.max(prev?.count||0,Math.ceil((e.postLength??2)*1.5-1e-8));
+    bandPosts.set(k,{count,dia:ps.dia,shape:ps.shape});
+   }
   }
-  if(!e.panelType&&e.meshFix==='band')auto.band+=(e.railCount??2)*groups.reduce((sum,g)=>sum+g.qty*Math.ceil(g.span-1e-8),0);
+  if(!e.panelType&&e.meshFix==='band'){
+   const railBands=(e.railCount??2)*groups.reduce((sum,g)=>sum+g.qty*Math.ceil(g.span-1e-8),0);
+   if(railBands>0){
+    auto.band+=railBands;
+    addBucket(bandBuckets,bandSpec('rail',e.railDia??null,e.railShape??'round'),railBands);
+   }
+  }
  }
  auto.ring=0;
  for(const [k,cap] of capPosts){
   if(existingPosts.has(k))continue;
   auto[capKeys[cap]]++;
  }
- for(const count of bandPosts.values())auto.band+=count;
+ for(const p of bandPosts.values()){
+  auto.band+=p.count;
+  addBucket(bandBuckets,bandSpec('post',p.dia,p.shape),p.count);
+ }
+ return {bandBuckets,previewSpecs};
 }
 function accessoryCount(s){
  const edges=s.edges.filter(active),points=new Map(),endpoints=[],adj=new Map();
@@ -259,10 +330,44 @@ function accessoryCount(s){
   while(queue.length){const i=queue.pop();if(visited.has(i))continue;visited.add(i);const e=edges[i];meters+=length(e,s);pieces+=spans(length(e,s),e.spacing);for(const p of [s.nodes[e.a],s.nodes[e.b]]){const k=key(p,e),node=points.get(k);if(kind(node.arms)!=='middle')continue;for(const next of adj.get(k)||[])if(!visited.has(next)&&ringTop(edges[next])&&Boolean(edges[next].postCap)===Boolean(edge.postCap)&&Math.abs(edges[next].height-e.height)<1e-5)queue.push(next)}}
   runs.push(meters);auto.link+=edge.postCap==='ring'?Math.ceil((meters-1e-8)/6):Math.max(0,pieces-1);
  });
- meshFittings(s,key,auto);
+ const {bandBuckets,previewSpecs}=meshFittings(s,key,auto);
  const adjustment=s.accessoryAdjustments||{};
- const items=Object.entries(names).map(([key,name])=>({key,name,unit:key==='corner'?'組':key==='link'?'片':'個',automatic:auto[key],adjustment:adjustment[key]||0,total:Math.max(0,auto[key]+(adjustment[key]||0))}));
- return{railCount:edges[0]?.railCount??0,topFix:edges.length?(edges.every(ringTop)?'環帽':edges.every(e=>!ringTop(e))?'橫通管夾':'逐段設定'):'不適用',stockLength:edges.length&&edges.every(e=>stock(e)===stock(edges[0]))?stock(edges[0]):null,geometry:{posts:points.size,middle,ends,corners,junctionArms,straightRuns:runs},rules:'橫桿依各段跨數×排數計支，管長只供採購參考；中間柱每排1個橫通，起迄每排1個尾管夾，轉角每排1組取代管夾。環帽每柱1個，選環帽的直線頂排每6米估1片結合片，舊環帽設定仍按接頭。束夾依每2米立柱3個、每2米橫桿2個估算，逐件進位。門本體配件另計；只裝網及既有段不自動帶入新配件。',items};
+ const mergedBands=new Map(bandBuckets);
+ for(const [k,v] of Object.entries(adjustment)){
+  if(!bandKeyPattern.test(k)||!v)continue;
+  if(!mergedBands.has(k)){const parsed=parseBandKey(k);if(parsed)mergedBands.set(k,{...parsed,automatic:0});}
+ }
+ const bandItems=sortBandItems([...mergedBands.values()]).map(info=>{
+  const adj=adjustment[info.key]||0;
+  return {...info,unit:'個',adjustment:adj,total:Math.max(0,info.automatic+adj)};
+ });
+ const legacyBandAdj=adjustment.band||0;
+ const specBandAdj=bandItems.reduce((n,i)=>n+i.adjustment,0);
+ const specBandTotal=bandItems.reduce((n,i)=>n+i.total,0);
+ const items=Object.entries(names).map(([key,name])=>{
+  if(key==='band')return {key,name,unit:'個',automatic:auto.band,adjustment:specBandAdj+legacyBandAdj,total:Math.max(0,specBandTotal+legacyBandAdj)};
+  return {key,name,unit:key==='corner'?'組':key==='link'?'片':'個',automatic:auto[key],adjustment:adjustment[key]||0,total:Math.max(0,auto[key]+(adjustment[key]||0))};
+ });
+ const bandTableItems=bandItems.length
+  ?bandItems
+  :previewSpecs.size
+   ?sortBandItems([...previewSpecs.values()]).map(info=>({...info,unit:'個',automatic:0,adjustment:0,total:0}))
+   :[bandSpec('post',null),bandSpec('rail',null)].map(info=>({...info,unit:'個',automatic:0,adjustment:0,total:0}));
+ const displayItems=items.flatMap(item=>{
+  if(item.key!=='band')return [item];
+  if(!bandItems.length)return [item];
+  return [...bandItems,...(legacyBandAdj!==0?[{key:'band',parentKey:'band',name:'束夾（未分規格增減）',unit:'個',automatic:0,adjustment:legacyBandAdj,total:legacyBandAdj,legacyBand:true}]:[])];
+ });
+ const bandSummary={
+  postAuto:bandItems.filter(i=>i.role==='post').reduce((n,i)=>n+i.automatic,0),
+  railAuto:bandItems.filter(i=>i.role==='rail').reduce((n,i)=>n+i.automatic,0),
+  postTotal:bandItems.filter(i=>i.role==='post').reduce((n,i)=>n+i.total,0),
+  railTotal:bandItems.filter(i=>i.role==='rail').reduce((n,i)=>n+i.total,0),
+  legacyAdjustment:legacyBandAdj,
+  automatic:auto.band,
+  total:items.find(i=>i.key==='band').total
+ };
+ return{railCount:edges[0]?.railCount??0,topFix:edges.length?(edges.every(ringTop)?'環帽':edges.every(e=>!ringTop(e))?'橫通管夾':'逐段設定'):'不適用',stockLength:edges.length&&edges.every(e=>stock(e)===stock(edges[0]))?stock(edges[0]):null,geometry:{posts:points.size,middle,ends,corners,junctionArms,straightRuns:runs},rules:'橫桿依各段跨數×排數計支，管長只供採購參考；中間柱每排1個橫通，起迄每排1個尾管夾，轉角每排1組取代管夾。環帽每柱1個，選環帽的直線頂排每6米估1片結合片，舊環帽設定仍按接頭。束夾依立柱與橫桿管徑規格分開估算：每2米立柱3個、每2米橫桿2個，逐件進位。門本體配件另計；只裝網及既有段不自動帶入新配件。',items,displayItems,bandItems,bandTableItems,bandSummary};
 }
 function gateTopFillInfo(s,e){
  if(!e||e.style!=='gate')return null;
@@ -281,5 +386,5 @@ function gateTopFillInfo(s,e){
  if(e.existing||!ref||ref.height<=e.height+.005)return null;
  return {mode:'auto',bottom:e.height,top:ref.height,fillHeight:Number((ref.height-e.height).toFixed(3)),ref};
 }
-const api={bayPlan,cutProfiles,cutSizes,bayControls,setBayOption,toCm,defaultWallWidth,wallWidthCm,wallFootprint,panelInfo,boardLayout,boardRun,boardOrder,boardOrderRows,boardOrderText,validateKerf,defaultKerfMm,validateSection,railGroups,accessoryCount,names,capNames,meshFixNames,gateTopFillInfo};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
+const api={bayPlan,cutProfiles,cutSizes,bayControls,setBayOption,toCm,defaultWallWidth,wallWidthCm,wallFootprint,panelInfo,boardLayout,boardRun,boardOrder,boardOrderRows,boardOrderText,validateKerf,defaultKerfMm,validateSection,railGroups,accessoryCount,isAdjustmentKey,bandSpec,parseBandKey,names,capNames,meshFixNames,gateTopFillInfo};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
 })(globalThis);
