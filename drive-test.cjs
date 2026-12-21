@@ -1,5 +1,5 @@
 'use strict';
-const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{createStore,caseFolderName}=require('./drive.js');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{createStore,caseFolderName,isCaseOrRevisionFolder}=require('./drive.js');
 function createDriveMock(){
  let counter=0;const files=new Map(),requests=[],uploads=[];const mock={files,requests,uploads,fail:'',beforePatch:null};
  function add(file){const f={id:'mock'+(++counter),name:'',mimeType:'application/json',parents:[],appProperties:{},trashed:false,capabilities:{canEdit:true,canAddChildren:true},version:1,modifiedTime:new Date().toISOString(),...file};files.set(f.id,f);return f;}
@@ -35,13 +35,22 @@ async function run(){
  assert.ok(driveSource.includes("DEFAULT_FOLDER_NAME='上慶圍籬勘查案件'"),'must define default case folder name');
  assert.ok(driveSource.includes('findFolderByName'),'must expose findFolderByName for auto-targeting');
  assert.ok(!/localStorage\.setItem\([^)]*token/i.test(driveSource),'must never persist OAuth tokens');
+ assert.equal(isCaseOrRevisionFolder({name:'上慶圍籬勘查案件',appProperties:{}}),false);
+ assert.equal(isCaseOrRevisionFolder({name:'某舊案',appProperties:{sqKind:'survey-case'}}),true);
+ assert.equal(isCaseOrRevisionFolder({name:'某版本',appProperties:{sqKind:'survey-revision'}}),true);
+ assert.equal(isCaseOrRevisionFolder({name:'資料版本_2026-12-21_12-00-00',appProperties:{}}),true);
+ assert.equal(isCaseOrRevisionFolder({name:'勘場照片',appProperties:{}}),true);
  assert.deepEqual(await store.findFolderByName('上慶圍籬勘查案件'),[],'no matching folder returns empty array');
  const writableFolder1=mock.add({name:'上慶圍籬勘查案件',mimeType:'application/vnd.google-apps.folder',capabilities:{canEdit:true,canAddChildren:true}});
  mock.add({name:'上慶圍籬勘查案件',mimeType:'application/vnd.google-apps.folder',trashed:true,capabilities:{canEdit:true,canAddChildren:true}});
  mock.add({name:'上慶圍籬勘查案件',mimeType:'application/vnd.google-apps.folder',capabilities:{canEdit:false,canAddChildren:false}});
- assert.deepEqual((await store.findFolderByName('上慶圍籬勘查案件')).map(f=>f.id),[writableFolder1.id],'returns only writable non-trashed folder');
+ mock.add({name:'上慶圍籬勘查案件',mimeType:'application/vnd.google-apps.folder',appProperties:{sqKind:'survey-case'},capabilities:{canEdit:true,canAddChildren:true}});
+ assert.deepEqual((await store.findFolderByName('上慶圍籬勘查案件')).map(f=>f.id),[writableFolder1.id],'returns only writable non-trashed non-case folder');
  mock.add({name:'上慶圍籬勘查案件',mimeType:'application/vnd.google-apps.folder',capabilities:{canEdit:true,canAddChildren:true}});
  assert.equal((await store.findFolderByName('上慶圍籬勘查案件')).length,2,'returns both writable folders when duplicated');
+ await assert.rejects(store.save({...snapshot,caseId:'nested-new-case'},first.id),/單一案件或版本資料夾/);
+ await assert.rejects(store.save(stable,first.id,()=>{},{asNew:true}),/單一案件或版本資料夾/);
+ await assert.rejects(store.save({...snapshot,caseId:'nested-rev-case'},third.currentFolderId),/單一案件或版本資料夾/);
  const another=await store.save(stable,'root-test',()=>{},{asNew:true});assert.notEqual(another.id,first.id);assert.notEqual(another.caseId,stable.caseId);assert.equal((await store.list('root-test')).files.length,2);
  await assert.rejects(store.save(snapshot,'root-test'),/已有這個案件/);await assert.rejects(store.save(stable,'another-root'),/另一個/);
  const legacy=mock.add({name:'舊版案件',mimeType:'application/vnd.google-apps.folder',parents:['root-test'],appProperties:{sqKind:'survey-case',sqComplete:'yes'}});mock.add({name:'完整勘查資料.json',parents:[legacy.id],body:new Blob([JSON.stringify({...snapshot,caseId:undefined})])});const old=await store.load(legacy.id);assert.equal(old.cloudCase.revisionId,'legacy');old.project.name='舊案繼續修改';const migrated=await store.save(old,'root-test');assert.equal(migrated.id,legacy.id);assert.equal((await store.loadPrevious(legacy.id)).project.name,'合成測試案件');
@@ -63,7 +72,7 @@ async function run(){
  const cloudScript=cloudScriptMatch[0].replace(/^<script>|<\/script>$/g,'');
  const storage=new Map(),els={studioClient:{value:'',addEventListener(){}},studioAddress:{value:'',addEventListener(){}},studioCloudSummary:{textContent:''},studioCloudCard:{open:false,scrollIntoView(){}},cloudToggle:{},driveConnect:{focus(){}}};
  let studioState={format:'sq-fence-design',version:1,name:'北側圍籬',nodes:[{x:0,z:0},{x:4,z:0}],edges:[{a:0,b:1,style:'clamp',height:1.8,spacing:2,postDia:48.6,postLength:2,thickness:1.8,railShape:'round',railDia:30,depth:.5,wire:3.4,mesh:50,meshMat:'galv',material:'galv',base:'direct',angle:0,direction:1,brace:true}]};
- let driveStartConfig=null,caseChangedCalls=0;
+ let driveStartConfig=null,caseChangedCalls=0,resetFolderCalls=0;
  const ctx={
   URLSearchParams,location:{search:''},
   localStorage:{getItem:k=>storage.has(k)?storage.get(k):null,setItem:(k,v)=>storage.set(k,String(v))},
@@ -79,7 +88,8 @@ async function run(){
    },
    surveyDrive:{
     start:cfg=>{driveStartConfig=cfg;},
-    caseChanged:()=>{caseChangedCalls++;}
+    caseChanged:()=>{caseChangedCalls++;},
+    resetToDefaultFolder:()=>{resetFolderCalls++;}
    }
   }
  };
@@ -109,7 +119,72 @@ async function run(){
  const surveyUpdated=await studioStore.save(mergedSnap,'root-test');
  assert.equal(surveyUpdated.id,surveySaved.id);assert.equal(surveyUpdated.updated,true);
  ctx.window.studioCloudBridge.reset();
- assert.equal(driveStartConfig.getIdentity().cloudCase,null);assert.ok(caseChangedCalls>=2);
+ assert.equal(driveStartConfig.getIdentity().cloudCase,null);assert.ok(caseChangedCalls>=2);assert.equal(resetFolderCalls,1,'studioCloudBridge.reset must invoke resetToDefaultFolder');
+ // UI integration test: drive.js connect / picker climb / resetToDefaultFolder / Save As
+ const uiMock=createDriveMock();
+ const defaultFolder=uiMock.add({id:'default-root',name:'上慶圍籬勘查案件',mimeType:'application/vnd.google-apps.folder'});
+ const otherFolder=uiMock.add({id:'other-root',name:'其他專案資料夾',mimeType:'application/vnd.google-apps.folder'});
+ const existingCaseFolder=uiMock.add({id:'old-case-folder',name:'2026-12-01_10-00-00｜內埔｜舊案',mimeType:'application/vnd.google-apps.folder',parents:[defaultFolder.id],appProperties:{sqKind:'survey-case',sqComplete:'yes',sqCaseId:'case-old'}});
+ const uiStorage=new Map([['sq-survey-drive-folder-v1',JSON.stringify({id:otherFolder.id,name:otherFolder.name})]]);
+ const makeEl=(extra={})=>({textContent:'',value:'',disabled:false,hidden:false,href:'',options:[],selectedIndex:0,addEventListener(){},replaceChildren(){this.options=[];},append(o){this.options.push(o);},showModal(){},close(){},...extra});
+ const uiEls=Object.fromEntries(['driveConnect','driveFolder','driveSave','driveSaveAs','driveLoad','driveImport','driveDisconnect','driveCases','driveMore','drivePrevious','driveRestore','driveCaseStatus','driveFolderName','driveResult','driveSearch','driveSearchCount','driveDialog','driveClose','driveMessage'].map(k=>[k,makeEl()]));
+ let pickedDoc=null,uiIdentity={caseId:'case-ui-1',cloudCase:null};
+ const uiWin={
+  SQ_DRIVE_CONFIG:{clientId:'cid',apiKey:'akey',appId:'aid'},
+  google:{
+   accounts:{oauth2:{initTokenClient:cfg=>({requestAccessToken:()=>cfg.callback({access_token:'ui-tok',expires_in:3600})}),hasGrantedAllScopes:()=>true,revoke:(_t,cb)=>cb()}},
+   picker:{
+    Action:{PICKED:'picked',CANCEL:'cancel'},
+    ViewId:{FOLDERS:'folders',DOCS:'docs'},
+    DocsView:class{setIncludeFolders(){return this;}setSelectFolderEnabled(){return this;}setMimeTypes(){return this;}},
+    PickerBuilder:class{
+     addView(){return this;}setOAuthToken(){return this;}setDeveloperKey(){return this;}setAppId(){return this;}setOrigin(){return this;}setTitle(){return this;}setLocale(){return this;}
+     setCallback(cb){this.cb=cb;return this;}
+     build(){return {setVisible:()=>this.cb(pickedDoc?{action:'picked',docs:[pickedDoc]}:{action:'cancel'})};}
+    }
+   }
+  },
+  gapi:{load:(_n,o)=>o.callback()}
+ };
+ const uiCtx={
+  window:uiWin,
+  document:{getElementById:k=>uiEls[k]||null,querySelector:()=>null,createElement:()=>({}),head:{append(){}}},
+  location:{origin:'https://example.test'},
+  localStorage:{getItem:k=>uiStorage.has(k)?uiStorage.get(k):null,setItem:(k,v)=>uiStorage.set(k,String(v)),removeItem:k=>uiStorage.delete(k)},
+  fetch:uiMock.fetch,
+  Blob,Uint8Array,atob,btoa,URLSearchParams,Date,Math,JSON,Set,Object,Array,String,Number,Boolean,RegExp,Error,Promise,Intl,structuredClone
+ };
+ vm.runInNewContext(driveSource,uiCtx);
+ uiWin.surveyDrive.start({
+  snapshot:async()=>({caseId:uiIdentity.caseId,cloudCase:uiIdentity.cloudCase,format:'sq-studio-case',version:1,project:{name:'測試案',client:'測試',address:'屏東'},design:{edges:[]},photos:[]}),
+  restore:async()=>{},
+  getIdentity:()=>uiIdentity,
+  saved:(res)=>{uiIdentity={caseId:res.caseId,cloudCase:res.reference};return true;}
+ });
+ // 1. Connect prefers default folder over previously remembered otherFolder
+ await uiEls.driveConnect.onclick();
+ assert.equal(uiEls.driveFolderName.textContent,'上慶圍籬勘查案件','connect must prefer default folder over remembered non-default folder');
+ assert.equal(JSON.parse(uiStorage.get('sq-survey-drive-default-folder-v1')).id,defaultFolder.id);
+ // 2. Picking a survey-case folder climbs back up to its parent default folder
+ pickedDoc={id:existingCaseFolder.id};
+ await uiEls.driveFolder.onclick();
+ assert.equal(uiEls.driveFolderName.textContent,'上慶圍籬勘查案件','picking a case folder climbs back up to parent');
+ assert.match(uiEls.driveMessage.textContent,/已自動切回上層/);
+ // 3. Picking otherFolder then calling resetToDefaultFolder jumps back and hides #driveResult
+ pickedDoc={id:otherFolder.id};
+ await uiEls.driveFolder.onclick();
+ assert.equal(uiEls.driveFolderName.textContent,'其他專案資料夾');
+ uiEls.driveResult.hidden=false;
+ await uiWin.surveyDrive.resetToDefaultFolder();
+ assert.equal(uiEls.driveFolderName.textContent,'上慶圍籬勘查案件','resetToDefaultFolder jumps back to default folder');
+ assert.equal(uiEls.driveResult.hidden,true,'resetToDefaultFolder hides previous driveResult link');
+ // 4. Clicking Save As while pointing at otherFolder switches back to default folder before saving
+ pickedDoc={id:otherFolder.id};
+ await uiEls.driveFolder.onclick();
+ assert.equal(uiEls.driveFolderName.textContent,'其他專案資料夾');
+ await uiEls.driveSaveAs.onclick();
+ assert.equal(uiEls.driveFolderName.textContent,'上慶圍籬勘查案件','Save As switches back to default folder');
+ assert.equal(uiIdentity.cloudCase.parentId,defaultFolder.id,'new case saved under default folder');
  console.log('PASS Drive: one stable case folder, staged complete revisions, snapshot/photos/3D, repeated update/load/previous, removed-photo isolation, stale/ETag conflict guards, interrupted upload preservation, Save As, legacy migration, pagination, studio Drive save/update/survey-merge and invalid/expired login');
 }
 module.exports={createDriveMock,run};if(require.main===module)run().catch(error=>{console.error(error);process.exitCode=1;});

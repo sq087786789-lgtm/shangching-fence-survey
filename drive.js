@@ -11,6 +11,10 @@ function caseFolderName(project={},now=new Date()){
  const clean=(v,fallback,max)=>String(v||fallback).trim().replace(/[\\/:*?"<>|\r\n]/g,'_').slice(0,max)||fallback;
  return formatStamp(now)+'｜'+clean(project.address,'未填地點',70)+'｜'+clean(project.client,'未填姓名',40)+' '+clean(project.name,'未命名案件',40);
 }
+function isCaseOrRevisionFolder(info){
+ const kind=info?.appProperties?.sqKind;
+ return kind==='survey-case'||kind==='survey-revision'||/^(資料版本_|勘場照片$)/.test(String(info?.name||''));
+}
 function createStore({fetch:fetcher,getToken}){
  async function request(path,options={}){
   const token=getToken();if(!token)throw Error('請先登入 Google，登入逾時請重新連線');
@@ -34,8 +38,8 @@ function createStore({fetch:fetcher,getToken}){
  async function findFolderByName(name){
   const escaped=String(name||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
   const q="name = '"+escaped+"' and trashed = false and mimeType = '"+FOLDER+"'";
-  const data=await (await request('drive/v3/files?'+new URLSearchParams({q,fields:'files(id,name,capabilities(canAddChildren))',pageSize:'5'}))).json();
-  return (data.files||[]).filter(f=>f.capabilities?.canAddChildren!==false);
+  const data=await (await request('drive/v3/files?'+new URLSearchParams({q,fields:'files(id,name,appProperties,capabilities(canAddChildren))',pageSize:'5'}))).json();
+  return (data.files||[]).filter(f=>f.capabilities?.canAddChildren!==false&&!isCaseOrRevisionFolder(f));
  }
  async function writeBundle(snapshot,folderId,progress){
   progress('保存完整勘查資料…');await upload('完整勘查資料.json',folderId,new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}));
@@ -67,7 +71,7 @@ function createStore({fetch:fetcher,getToken}){
   for(const p of snapshot.photos||[])if(!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.dataUrl||'')||p.dataUrl.length>480000)throw Error('照片資料不完整，請重新匯出檢查');
   const asNew=options.asNew===true,caseId=id(asNew?newCaseId():snapshot.caseId||newCaseId()),binding=asNew?null:snapshot.cloudCase;let folder,expected='legacy';
   if(binding){if(binding.parentId!==parent)throw Error('目前案件來自另一個雲端資料夾，請選回原資料夾，或按「另存新案」');folder=await metadata(binding.folderId);checkCase(folder,parent);if(!folder.capabilities?.canEdit||!folder.capabilities?.canAddChildren)throw Error('這個案件沒有修改權限，請另存新案');expected=id(binding.revisionId);if(revisionOf(folder)!==expected)throw Error('雲端已有較新的修改，請先載入最新案件，或另存新案');if(folder.appProperties.sqCaseId&&folder.appProperties.sqCaseId!==caseId)throw Error('案件識別不同，請重新載入或另存新案');}
-  else {if(!asNew&&snapshot.caseId&&(await findCase(parent,caseId)).length)throw Error('雲端已有這個案件，請先載入最新案件，或按「另存新案」');folder=await createFolder(caseFolderName(snapshot.project),parent,{appProperties:{sqKind:'survey-case',sqComplete:'no',sqCaseId:caseId}});}
+  else {const parentInfo=await metadata(parent);if(parentInfo.mimeType!==FOLDER||parentInfo.trashed||!parentInfo.capabilities?.canAddChildren)throw Error('目前選取的資料夾無法新增案件，請重新選擇「'+DEFAULT_FOLDER_NAME+'」資料夾');if(isCaseOrRevisionFolder(parentInfo))throw Error('目前資料夾為單一案件或版本資料夾，請切回「'+DEFAULT_FOLDER_NAME+'」資料夾再建立新案，避免存進舊案裡面');if(!asNew&&snapshot.caseId&&(await findCase(parent,caseId)).length)throw Error('雲端已有這個案件，請先載入最新案件，或按「另存新案」');folder=await createFolder(caseFolderName(snapshot.project),parent,{appProperties:{sqKind:'survey-case',sqComplete:'no',sqCaseId:caseId}});}
   try{const revision=await createFolder('資料版本_'+formatStamp(new Date()),folder.id,{appProperties:{sqKind:'survey-revision',sqComplete:'no',sqOwner:folder.id}}),reference=caseReference(folder,parent,revision.id),complete={...structuredClone(snapshot),caseId,cloudCase:reference};
    await writeBundle(complete,revision.id,progress);await patch(revision.id,{appProperties:{sqComplete:'yes'}});
    const current=await metadata(folder.id);checkCase(current,parent);if(binding&&revisionOf(current)!==expected)throw Error('儲存期間雲端又有新的修改，請載入最新案件後再儲存，或另存新案');
@@ -92,25 +96,78 @@ function createStore({fetch:fetcher,getToken}){
  }
  return {save,list,load,loadPrevious:folderId=>load(folderId,true),metadata,findFolderByName,loadFile:async fileId=>readFile(await metadata(fileId))};
 }
-if(typeof module==='object'&&module.exports)module.exports={createStore,caseFolderName,newCaseId};
+if(typeof module==='object'&&module.exports)module.exports={createStore,caseFolderName,isCaseOrRevisionFolder,newCaseId};
 root.surveyDrive={start({snapshot,restore,getIdentity=()=>({}),saved=()=>true}){
- const $=key=>document.getElementById(key),config=root.SQ_DRIVE_CONFIG||{},folderKey='sq-survey-drive-folder-v1';
- function readSavedFolder(){
+ const $=key=>document.getElementById(key),config=root.SQ_DRIVE_CONFIG||{},folderKey='sq-survey-drive-folder-v1',defaultFolderKey='sq-survey-drive-default-folder-v1';
+ function readFolder(key){
   if(typeof localStorage==='undefined')return null;
   try{
-   const parsed=JSON.parse(localStorage.getItem(folderKey)||'null');
+   const parsed=JSON.parse(localStorage.getItem(key)||'null');
    if(parsed&&typeof parsed.id==='string'&&/^[a-zA-Z0-9_-]{1,150}$/.test(parsed.id)&&typeof parsed.name==='string'&&parsed.name.trim()&&parsed.name.length<=150)return {id:parsed.id,name:parsed.name};
   }catch{}
   return null;
  }
- function writeSavedFolder(value){
+ function writeFolder(key,value){
   if(typeof localStorage==='undefined')return;
-  try{if(value)localStorage.setItem(folderKey,JSON.stringify({id:value.id,name:value.name}));else localStorage.removeItem(folderKey);}catch{}
+  try{if(value)localStorage.setItem(key,JSON.stringify({id:value.id,name:value.name}));else localStorage.removeItem(key);}catch{}
  }
- let token='',expires=0,busy=false,folder=readSavedFolder(),store=createStore({fetch:(...a)=>fetch(...a),getToken:()=>Date.now()<expires?token:''}),client;
+ let token='',expires=0,busy=false,folder=readFolder(folderKey),store=createStore({fetch:(...a)=>fetch(...a),getToken:()=>Date.now()<expires?token:''}),client;
  const message=text=>{$('driveMessage').textContent=text};
+ const hasToken=()=>Date.now()<expires&&Boolean(token);
+ function setActiveFolder(next,suffix=''){
+  folder=next?{id:next.id,name:next.name}:null;
+  writeFolder(folderKey,folder);
+  if(folder&&folder.name===DEFAULT_FOLDER_NAME)writeFolder(defaultFolderKey,folder);
+  $('driveFolderName').textContent=folder?folder.name+suffix:'尚未選擇資料夾';
+ }
+ async function verifyUsableRoot(folderId){
+  try{
+   const info=await store.metadata(folderId);
+   if(info.mimeType!==FOLDER||info.trashed||!info.capabilities?.canAddChildren||isCaseOrRevisionFolder(info))return null;
+   return {id:info.id,name:info.name};
+  }catch{return null;}
+ }
+ async function resolveDefaultFolder(){
+  const savedDefault=readFolder(defaultFolderKey);
+  if(savedDefault){
+   const verified=await verifyUsableRoot(savedDefault.id);
+   if(verified&&verified.name===DEFAULT_FOLDER_NAME)return {status:'found',folder:verified};
+   writeFolder(defaultFolderKey,null);
+  }
+  const matches=await store.findFolderByName(DEFAULT_FOLDER_NAME);
+  if(matches.length===1)return {status:'found',folder:{id:matches[0].id,name:matches[0].name}};
+  if(matches.length>1)return {status:'multiple',matches};
+  return {status:'none'};
+ }
  const controls=()=>{for(const key of ['driveConnect','driveFolder','driveSave','driveSaveAs','driveLoad','driveImport','driveDisconnect'])$(key).disabled=busy||(key!=='driveConnect'&&!token);for(const key of ['driveSave','driveSaveAs','driveLoad'])$(key).disabled=busy||!token||!folder;const bound=getIdentity().cloudCase;$('driveSave').textContent=bound?'儲存變更／更新原案':'儲存完整案件至雲端';$('driveRestore').disabled=busy||!$('driveCases').options.length;$('driveMore').disabled=busy;$('drivePrevious').disabled=busy||!choices.find(x=>x.id===$('driveCases').value)?.appProperties?.sqPrevious;$('driveCaseStatus').textContent=folder&&bound&&bound.parentId!==folder.id?'此案在另一個雲端資料夾，請選回原資料夾，或按「另存新案」。':bound?'此案已連結雲端案件，儲存會更新原案。要複製另一案請按「另存新案」。':'此案尚未連結雲端，第一次儲存會建立專屬案件資料夾。';};
  root.surveyDrive.caseChanged=controls;
+ root.surveyDrive.resetToDefaultFolder=async()=>{
+  if($('driveResult'))$('driveResult').hidden=true;
+  if(hasToken()){
+   if(folder?.name===DEFAULT_FOLDER_NAME){controls();return;}
+   if(busy){controls();return;}
+   busy=true;controls();
+   try{
+    let res={status:'none'};
+    try{res=await resolveDefaultFolder();}catch{res={status:'none'};}
+    if(res.status==='found'){
+     setActiveFolder(res.folder);
+     message('新案件已自動切回「'+res.folder.name+'」資料夾。');
+    }else if(res.status==='multiple'){
+     setActiveFolder(null);
+     message('雲端有多個「'+DEFAULT_FOLDER_NAME+'」資料夾，請按「選擇雲端資料夾」指定一次。');
+    }else{
+     if(folder&&folder.name!==DEFAULT_FOLDER_NAME)setActiveFolder(null);
+     message('新案件請先按「選擇雲端資料夾」選取一次「'+DEFAULT_FOLDER_NAME+'」。');
+    }
+   }finally{busy=false;controls();syncPrevious();}
+   return;
+  }
+  const savedDefault=readFolder(defaultFolderKey);
+  if(savedDefault)setActiveFolder(savedDefault,'（連線後自動套用）');
+  else if(folder&&folder.name!==DEFAULT_FOLDER_NAME)setActiveFolder(null);
+  controls();
+ };
  const work=async fn=>{if(busy)return;busy=true;controls();try{await fn()}catch(error){message(error.message)}finally{busy=false;controls();syncPrevious()}};
  function script(src,ready){if(ready())return Promise.resolve();return new Promise((resolve,reject)=>{let el=document.querySelector('script[src="'+src+'"]');if(el)el.remove();el=document.createElement('script');el.src=src;el.onload=resolve;el.onerror=()=>{el.remove();reject(Error('Google 元件載入失敗，請檢查網路再重試'))};document.head.append(el)})}
  async function sdk(){
@@ -132,34 +189,70 @@ root.surveyDrive={start({snapshot,restore,getIdentity=()=>({}),saved=()=>true}){
     callback:response=>{if(response.error)return reject(Error('Google 登入未完成，請重新連線'));if(!root.google.accounts.oauth2.hasGrantedAllScopes(response,'https://www.googleapis.com/auth/drive.file'))return reject(Error('需要允許選取案件檔案才能使用雲端功能'));token=response.access_token;expires=Date.now()+Number(response.expires_in)*1000-60000;resolve()},
     error_callback:()=>reject(Error('登入視窗已關閉或遭封鎖，請重新連線'))});client.requestAccessToken({prompt:''});
   });
-  if(folder){
-   try{
-    const info=await store.metadata(folder.id);
-    if(info.mimeType!==FOLDER||info.trashed||!info.capabilities?.canAddChildren)throw Error('unusable');
-    folder={id:info.id,name:info.name};writeSavedFolder(folder);$('driveFolderName').textContent=info.name;
-    message('已連線 Google，並自動套用上次資料夾「'+info.name+'」，可直接儲存或載入案件。');
-    return;
-   }catch{
-    folder=null;writeSavedFolder(null);
-   }
-  }
-  let matches=[];
-  try{matches=await store.findFolderByName(DEFAULT_FOLDER_NAME);}catch{matches=[];}
-  if(matches.length===1){
-   folder={id:matches[0].id,name:matches[0].name};writeSavedFolder(folder);$('driveFolderName').textContent=folder.name;
-   message('已連線 Google，並自動進入「'+folder.name+'」資料夾，可直接儲存或載入案件。');
+  let res={status:'none'};
+  try{res=await resolveDefaultFolder();}catch{res={status:'none'};}
+  if(res.status==='found'){
+   setActiveFolder(res.folder);
+   message('已連線 Google，並自動進入「'+res.folder.name+'」資料夾，可直接儲存或載入案件。');
    return;
   }
-  if(matches.length>1){
-   $('driveFolderName').textContent='尚未選擇資料夾';
+  if(res.status==='multiple'){
+   if(folder&&res.matches.some(m=>m.id===folder.id)){
+    const verified=await verifyUsableRoot(folder.id);
+    if(verified){
+     setActiveFolder(verified);
+     message('已連線 Google，並自動進入上次指定的「'+verified.name+'」資料夾，可直接儲存或載入案件。');
+     return;
+    }
+   }
+   setActiveFolder(null);
    message('已連線 Google，但雲端有多個「'+DEFAULT_FOLDER_NAME+'」資料夾，請按「選擇雲端資料夾」指定一次。');
    return;
   }
+  if(folder){
+   const verified=await verifyUsableRoot(folder.id);
+   if(verified){
+    setActiveFolder(verified);
+    message('已連線 Google，並套用上次資料夾「'+verified.name+'」；建議按「選擇雲端資料夾」選取一次「'+DEFAULT_FOLDER_NAME+'」。');
+    return;
+   }
+   setActiveFolder(null);
+  }
   $('driveFolderName').textContent='尚未選擇資料夾';message('已連線 Google，請按「選擇雲端資料夾」選取一次「'+DEFAULT_FOLDER_NAME+'」（選好後之後會自動進入）。');
  });
- $('driveFolder').onclick=()=>work(async()=>{const selected=await chooseFile(true);if(!selected)return;const info=await store.metadata(selected.id);if(info.mimeType!==FOLDER||info.trashed||!info.capabilities?.canAddChildren)throw Error('請選擇可新增案件的資料夾');folder={id:info.id,name:info.name};writeSavedFolder(folder);$('driveFolderName').textContent=info.name;message('已選好並記住資料夾。同一案儲存會更新原案件，僅保留最新與上一版備份。')});
+ $('driveFolder').onclick=()=>work(async()=>{
+  const selected=await chooseFile(true);if(!selected)return;
+  const info=await store.metadata(selected.id);
+  if(info.mimeType!==FOLDER||info.trashed||!info.capabilities?.canAddChildren)throw Error('請選擇可新增案件的資料夾');
+  if(isCaseOrRevisionFolder(info)){
+   if(info.appProperties?.sqKind==='survey-case'&&info.parents?.[0]){
+    const parent=await verifyUsableRoot(info.parents[0]);
+    if(parent){
+     setActiveFolder(parent);
+     message('您點選的是單一案件資料夾，已自動切回上層「'+parent.name+'」資料夾，避免新案存進舊案裡面。');
+     return;
+    }
+   }
+   throw Error('這是單一案件或版本資料夾，請選擇上層的「'+DEFAULT_FOLDER_NAME+'」資料夾，避免新案存進舊案裡面');
+  }
+  setActiveFolder({id:info.id,name:info.name});
+  message('已選好並記住資料夾。同一案儲存會更新原案件，僅保留最新與上一版備份。');
+ });
  $('driveImport').onclick=()=>work(async()=>{const selected=await chooseFile(false);if(!selected)return;message('下載並驗證雲端 JSON…');await restore(await store.loadFile(selected.id));message('已載入雲端 JSON，原案件已備份為本機上一案。')});
- async function saveCurrent(asNew=false){message(asNew?'準備另存新案…':'準備完整案件與照片…');const current=await snapshot(),result=await store.save(current,folder.id,message,{asNew}),linked=saved(result,current.caseId);message((result.updated?'已更新原案件：':'已建立雲端案件：')+result.name+'。參數、3D資料與照片已存妥，保留最新與上一版備份'+(result.pruned>0?'，已移至垃圾桶清理 '+result.pruned+' 份較舊版本':'')+'。'+(linked===false?'目前畫面已切案，或瀏覽器未能記住連結；下次請從雲端載入此案。':''));const link=$('driveResult');link.href='https://drive.google.com/drive/folders/'+result.currentFolderId;link.hidden=false;link.textContent='查看此案件最新資料 ↗';}
+ async function saveCurrent(asNew=false){
+  message(asNew?'準備另存新案…':'準備完整案件與照片…');
+  const current=await snapshot();
+  if((asNew||!current.cloudCase)&&(!folder||folder.name!==DEFAULT_FOLDER_NAME)){
+   let res={status:'none'};
+   try{res=await resolveDefaultFolder();}catch{res={status:'none'};}
+   if(res.status==='found')setActiveFolder(res.folder);
+   else if(res.status==='multiple')throw Error('雲端有多個「'+DEFAULT_FOLDER_NAME+'」資料夾，請先按「選擇雲端資料夾」指定一次再建立新案');
+  }
+  if(!folder)throw Error('請先選擇「'+DEFAULT_FOLDER_NAME+'」資料夾');
+  const result=await store.save(current,folder.id,message,{asNew}),linked=saved(result,current.caseId);
+  message((result.updated?'已更新原案件：':'已建立雲端案件：')+result.name+'。參數、3D資料與照片已存妥，保留最新與上一版備份'+(result.pruned>0?'，已移至垃圾桶清理 '+result.pruned+' 份較舊版本':'')+'。'+(linked===false?'目前畫面已切案，或瀏覽器未能記住連結；下次請從雲端載入此案。':''));
+  const link=$('driveResult');link.href='https://drive.google.com/drive/folders/'+result.currentFolderId;link.hidden=false;link.textContent='查看此案件最新資料 ↗';
+ }
  $('driveSave').onclick=()=>work(()=>saveCurrent(false));$('driveSaveAs').onclick=()=>work(()=>saveCurrent(true));
  let nextPage='',choices=[];
  function drawChoices(){const list=$('driveCases'),q=$('driveSearch').value.trim().toLocaleLowerCase();list.replaceChildren();for(const item of choices.filter(item=>item.name.toLocaleLowerCase().includes(q))){const option=document.createElement('option');option.value=item.id;option.textContent=item.name;list.append(option)}if(list.options.length)list.selectedIndex=0;$('driveRestore').disabled=!list.options.length;syncPrevious();$('driveSearchCount').textContent='符合 '+list.options.length+' / 已載入 '+choices.length+' 案；可搜尋姓名、地點或日期，較舊案件請載入更多。';}

@@ -58,6 +58,12 @@
 - `studio.html`、`index.html`：移除左側欄 `.tip` 操作提示、`快速開始`／`#example`（載入示範配置）區塊及對應 `$('example').onclick`（保留啟動用 `sample()`）；同步雲端說明文案與快取 `?v=drive-v3`。
 - 驗證：`drive-test.cjs` 新增 `findFolderByName` 與移除字串斷言；`node --check`、`node drive-test.cjs`、`node test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261221-190240-369.json`）、`git -c core.whitespace=cr-at-eol diff --check` 與隔離本機瀏覽器 `1280×800`（`studio.html` 零錯誤、左側止於 `雙開大門`、雲端列文案正確）全通過。
 
+### 2026-12-21 追加 5：新案件／另存新案自動切回「上慶圍籬勘查案件」並防呆誤存進舊案
+
+- `drive.js`：新增 `isCaseOrRevisionFolder()` 並於 `findFolderByName` 與 `store.save()` 新案建立前攔截誤存進 `survey-case`／`survey-revision`／`資料版本_*`／`勘場照片` 資料夾；獨立記憶 `sq-survey-drive-default-folder-v1`，連線時優先切回「上慶圍籬勘查案件」，手動誤點單一案件資料夾會自動跳回上層根資料夾；新增 `surveyDrive.resetToDefaultFolder()` 並於「另存新案」及未連結案件首次儲存前自動切回總資料夾。
+- `studio.html`、`app.js`、`index.html`：`studioCloudBridge.reset()`（空白設計）與勘查表「＋ 新設計」確認後呼叫 `resetToDefaultFolder()`；`backupAndReplace()` 同步 `caseChanged()`；更新說明文案並將 `drive.js` 與 `app.js` 快取升至 `?v=drive-v4`。
+- 驗證：`drive-test.cjs` 新增 `isCaseOrRevisionFolder`、阻擋巢狀新案、跳過同名案件資料夾及完整 `drive.js` UI 流程模擬（連線優先、誤點跳回上層、`resetToDefaultFolder`、`另存新案` 切回）；`node --check`、`node drive-test.cjs`、`node test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261221-194640-495.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過。
+
 ## 2026-12-18 交接檔瘦身與歷史歸檔
 
 - 將 `2026-12-14` 及更早交接紀錄無損移至 [HANDOFF-2026-12-14-and-earlier.md](docs/handoff-archive/HANDOFF-2026-12-14-and-earlier.md)，並於本檔頂部補上穩定基準、紅線速查與歸檔維護規範，大幅縮減單次讀取量。

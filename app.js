@@ -51,7 +51,7 @@ function insertSegment(type='fence',after=data.segments.length-1){if(data.segmen
 function removeSegment(index){if(data.segments.length<=1)throw Error('至少保留一段，請使用新設計開始另一案');deletedSegment={index,segment:structuredClone(data.segments[index])};data.segments.splice(index,1)}
 function restoreSegment(){if(!deletedSegment)return false;if(data.segments.length>=200)throw Error('最多 200 段');data.segments.splice(Math.min(deletedSegment.index,data.segments.length),0,deletedSegment.segment);deletedSegment=null;return true}
 function resetScene(){surveySegmentId=null;segmentOpen.clear();applied=null;appliedSource='';deletedSegment=null;clearTimeout(previewTimer)}
-function backupAndReplace(next){validate(next);localStorage.setItem('sq-field-survey-previous',JSON.stringify(data));data=next;resetScene();render()}
+function backupAndReplace(next){validate(next);localStorage.setItem('sq-field-survey-previous',JSON.stringify(data));data=next;resetScene();render();window.surveyDrive?.caseChanged?.();}
 function wireField(s){const values=[2.6,3,3.4,3.9,4,5],custom=!values.includes(s.wire);return field('網線徑 mm','wirePreset',custom?'other':s.wire,[...values,['other','其他／自行輸入']]).replace('<select ','<select data-wire-preset="true" ')+`<div data-wire-custom ${custom?'':'hidden'}>${field('網線徑（自訂 mm）','wire',s.wire,null,1,6,.1)}</div>`;}
 function setMeshMaterial(s,value){if(value==='pvc'&&s.meshMat!=='pvc')s.wire=3.9;s.meshMat=value;}
 function setSegmentSpacing(s,value){
@@ -157,12 +157,12 @@ $('segments').addEventListener('click',e=>{try{const preset=e.target.closest('[d
 $('add').onclick=()=>{try{const i=insertSegment();render();showSegment(i)}catch(e){notice(e.message)}};
 $('addGate').onclick=()=>{try{const i=insertSegment('gate');render();showSegment(i)}catch(e){notice(e.message)}};
 $('undoDelete').onclick=()=>{try{const i=deletedSegment?.index;if(restoreSegment()){render();showSegment(Math.min(i,data.segments.length-1));notice('已復原刪除的段落')}}catch(e){notice(e.message)}};
-let pendingDesign=null;
-function askDesign(next,label,message){pendingDesign=next;$('designDialogMessage').textContent=message;$('designConfirm').textContent=label;$('designDialog').showModal()}
-$('newDesign').onclick=()=>askDesign(blankDesign(),'備份並建立新設計','目前案件會先備份在本機，可用「取回上一案」恢復。重要案件也請匯出 JSON 保存。');
+let pendingDesign=null,pendingResetFolder=false;
+function askDesign(next,label,message,resetFolder=false){pendingDesign=next;pendingResetFolder=resetFolder;$('designDialogMessage').textContent=message;$('designConfirm').textContent=label;$('designDialog').showModal()}
+$('newDesign').onclick=()=>askDesign(blankDesign(),'備份並建立新設計','目前案件會先備份在本機，可用「取回上一案」恢復。建立新設計時會自動切回「上慶圍籬勘查案件」資料夾。重要案件也請匯出 JSON 保存。',true);
 $('restorePrevious').onclick=()=>{try{const saved=localStorage.getItem('sq-field-survey-previous');if(!saved)return notice('沒有上一案備份');askDesign(validate(migrate(JSON.parse(saved))),'交換並取回上一案','取回上一案後，目前案件會交換保存為上一案備份。')}catch(e){notice('無法取回：'+e.message)}};
-$('designCancel').onclick=()=>{$('designDialog').close();pendingDesign=null};
-$('designConfirm').onclick=()=>{if(!pendingDesign)return;try{backupAndReplace(pendingDesign);pendingDesign=null;$('designDialog').close();window.scrollTo({top:0,behavior:'smooth'});notice('已切換設計，原案件已備份在本機')}catch(e){notice('尚未切換：無法保存本機備份，請先匯出目前案件。')}};
+$('designCancel').onclick=()=>{$('designDialog').close();pendingDesign=null;pendingResetFolder=false};
+$('designConfirm').onclick=()=>{if(!pendingDesign)return;try{const shouldReset=pendingResetFolder;backupAndReplace(pendingDesign);pendingDesign=null;pendingResetFolder=false;if(shouldReset)window.surveyDrive?.resetToDefaultFolder?.();$('designDialog').close();window.scrollTo({top:0,behavior:'smooth'});notice('已切換設計，原案件已備份在本機')}catch(e){notice('尚未切換：無法保存本機備份，請先匯出目前案件。')}};
 function sendPreview(){if(studioLoaded){const current=design(),signature=JSON.stringify(current);if(signature!==previewSignature){$('studio').contentWindow.postMessage({type:'sq-survey-design',design:current,selectedId:surveySegmentId},location.origin);previewSignature=signature}$('emptyScene').hidden=true}}
 function schedulePreview(){clearTimeout(previewTimer);previewTimer=setTimeout(()=>{if(!$('studio').getAttribute('src'))$('studio').src='studio.html?embed=1&v=rail-band-3';else sendPreview()},250)}
 $('studio').onload=()=>{studioLoaded=true;previewSignature='';sendPreview()};
