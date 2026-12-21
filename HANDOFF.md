@@ -28,6 +28,13 @@
   - 隔離本機伺服器 `127.0.0.1:18091` 實測瀏覽器：`1280×800`、`960×720`（修正後無畫布遮擋，5 卡完整顯示於畫布下方）與 `390×844`（2 欄無水平捲動）通過，並驗證束夾固定切換、分規格列、手動 +3 與復原。未測實體手機或真實雲端案件。
 - **發布與回復**：依 `2026-12-14` 授權於重建 AI 索引後提交並推送 `main` 發布 GitHub Pages，另核對線上頁面。若需回復，可 `git revert` 本次提交並重跑 `node build-handoff.cjs`；保留既有未追蹤 `Run-LocalChecks.cmd`。
 
+### 2026-12-21 追加：門上補圍籬納入配件／橫桿／束夾／報價，立柱束夾改依菱形網高×2
+
+- `fence-materials.js`：新增共用 `gateTopFillRails`、`postBandCount`；門上方補圍籬（非既有大門）納入 `railGroups`、`accessoryCount`（轉角／橫通／門頂下橫桿兩端尾管夾）與 `meshFittings` 束夾估算。`gateTopFillInfo` 亦對 `existing` 門一律回傳 `null`。立柱束夾改為 `Math.ceil(菱形網高 * 2 - 1e-8)`（`1.5 m → 3`、`1.8 m → 4`、`2.0 m → 4`、`3.0 m → 6`）；橫桿束夾維持每跨 `Math.ceil(長度)`。
+- `app.js`、`reference-drawing.js`、`studio.html`、`index.html`：同步 `estimate().rail`、3D／CAD 共用 `gateTopFillRails`、CAD 正面立柱束夾示意與提示文字，快取參數升至 `?v=rail-band-2`。
+- 測試：`gate-top-fill-test.cjs` 改測門上補圍籬納入橫桿／配件／報價並補上「3 m 三排圍籬直線接 2 m 單開門（1.5 m 淨開口）再 90° 轉角接 3 m 三排圍籬」實案（`corner=1`、`through=7`、`tail=12`、`rails=14`、立柱束夾 `24+12`、橫桿束夾 `28`）；`material-test.cjs` 補立柱束夾高度對照；`test.cjs` 更新 `1.8 m` 兩端均分束夾預期。
+- 驗證：`node --check`、`node test.cjs`、`node drive-test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261221-151346-971.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過。
+
 ## 2026-12-18 交接檔瘦身與歷史歸檔
 
 - 將 `2026-12-14` 及更早交接紀錄無損移至 [HANDOFF-2026-12-14-and-earlier.md](docs/handoff-archive/HANDOFF-2026-12-14-and-earlier.md)，並於本檔頂部補上穩定基準、紅線速查與歸檔維護規範，大幅縮減單次讀取量。

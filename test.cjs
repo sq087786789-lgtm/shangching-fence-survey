@@ -507,7 +507,7 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
   assert.deepEqual(m.cutSizes(e).map(g=>[g.pitch,g.qty,g.cut]),[[1750,2,1650],[3000,mid,2900]]);
   assert.equal(a.estimate().posts,mid+3);
   assert.equal(m.railGroups(a.design())[0].qty,(mid+2)*2);
-  assert.equal(m.accessoryCount(a.design()).items.find(i=>i.key==='band').automatic,3*(mid+3)+2*(4+mid*3));
+  assert.equal(m.accessoryCount(a.design()).items.find(i=>i.key==='band').automatic,4*(mid+3)+2*(4+mid*3));
   for(const panelType of ['wood','wave']){
    const b={...e,panelType};
    assert.equal(m.boardRun(b).pieces,2*m.boardLayout(b,1.75).count+mid*m.boardLayout(b,3).count);

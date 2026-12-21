@@ -228,14 +228,30 @@ function setBayOption(e,key,on){
 const stock=e=>e.railLength??3;
 const active=e=>e.style!=='gate'&&!e.meshOnly&&!e.existing&&(e.railCount??2)>0;
 const levels=e=>{const n=e.railCount??2;return n===1?[e.height-.025]:Array.from({length:n},(_,i)=>.05+(e.height-.075)*i/(n-1))};
+const postBandCount=height=>Math.ceil((height??1.8)*2-1e-8);
 function railGroups(s,specs=s.edges){
  const groups=new Map();
- s.edges.forEach((e,i)=>{
-  if(!active(e))return;const spec=specs[i]||e,L=length(e,s),pipe=stock(e),dia=spec.railDia??null,wall=spec.railThickness??null;
+ const addRail=(spec,qty,installedLength)=>{
+  const pipe=stock(spec),dia=spec.railDia??null,wall=spec.railThickness??null;
   const material=spec.railMaterial,materialLabel=({zinc:'亞管',galv:'鍍鋅管',steel:'不鏽鋼'})[material];
   const rateKey='railPiece_'+[pipe,dia??'u',wall??'u'].map(v=>String(v).replaceAll('.','p')).join('_')+(materialLabel?'_'+material:'');
   if(!groups.has(rateKey))groups.set(rateKey,{rateKey,length:pipe,dia,thickness:wall,name:'橫桿（管長 '+pipe+'m）／Ø'+(dia??'待確認')+'mm／'+(wall==null?'厚度待確認':'厚'+wall+'mm')+(materialLabel?' '+materialLabel:wall===1.4?' 亞管':wall===1.8?' 鍍鋅管':''),qty:0,installedLength:0});
-  const group=groups.get(rateKey);group.qty+=spans(L,e.spacing)*(e.railCount??2);group.installedLength+=L*(e.railCount??2);
+  const group=groups.get(rateKey);group.qty+=qty;group.installedLength+=installedLength;
+ };
+ s.edges.forEach((e,i)=>{
+  if(active(e)){
+   const spec=specs[i]||e,L=length(e,s),rows=e.railCount??2;
+   addRail(spec,spans(L,e.spacing)*rows,L*rows);
+   return;
+  }
+  if(!e.existing&&(e.style||e.type)==='gate'){
+   const fill=gateTopFillInfo(s,e),topRails=gateTopFillRails(fill);
+   if(!topRails.length)return;
+   const refIdx=fill.ref?s.edges.indexOf(fill.ref):-1;
+   const spec=(refIdx>=0?specs[refIdx]:null)||fill.ref||specs[i]||e;
+   const netSpan=Math.max(.05,length(e,s)-(e.postDia??89.1)/1000);
+   addRail(spec,topRails.length,netSpan*topRails.length);
+  }
  });
  return [...groups.values()];
 }
@@ -259,7 +275,21 @@ function meshFittings(s,key,auto){
   }
  }
  for(const e of s.edges){
-  if(e.existing||e.meshOnly||(e.style||e.type)==='gate'||e.panelType)continue;
+  if(e.existing||e.meshOnly)continue;
+  if((e.style||e.type)==='gate'){
+   const fill=gateTopFillInfo(s,e);
+   if(fill?.ref&&!fill.ref.panelType){
+    for(const p of [s.nodes[e.a],s.nodes[e.b]]){
+     const k=key(p,e),ps=postSpecs.get(k)||{dia:e.postDia,shape:e.postShape??'round'};
+     const info=bandSpec('post',ps.dia,ps.shape);
+     if(!previewSpecs.has(info.key))previewSpecs.set(info.key,info);
+    }
+    const info=bandSpec('rail',fill.ref.railDia??null,fill.ref.railShape??'round');
+    if(!previewSpecs.has(info.key))previewSpecs.set(info.key,info);
+   }
+   continue;
+  }
+  if(e.panelType)continue;
   const a=s.nodes[e.a],b=s.nodes[e.b],L=length(e,s),{count:n,ratio}=bayPlan(e,L);
   for(let j=0;j<=n;j++){
    const k=key({x:a.x+(b.x-a.x)*ratio(j),z:a.z+(b.z-a.z)*ratio(j)},e);
@@ -272,11 +302,29 @@ function meshFittings(s,key,auto){
    if(!previewSpecs.has(info.key))previewSpecs.set(info.key,info);
   }
  }
- if(!s.edges.some(e=>!e.existing&&!e.meshOnly&&e.style!=='gate'&&(e.postCap||e.meshFix==='band')))return {bandBuckets,previewSpecs};
+ const hasGateFillBand=s.edges.some(e=>!e.existing&&(e.style||e.type)==='gate'&&(()=>{const fill=gateTopFillInfo(s,e);return Boolean(fill?.ref&&!fill.ref.panelType&&fill.ref.meshFix==='band');})());
+ if(!hasGateFillBand&&!s.edges.some(e=>!e.existing&&!e.meshOnly&&e.style!=='gate'&&(e.postCap||e.meshFix==='band')))return {bandBuckets,previewSpecs};
  const capPosts=new Map(),bandPosts=new Map(),existingPosts=new Set();
  for(const e of s.edges){
   const a=s.nodes[e.a],b=s.nodes[e.b],L=length(e,s),{count:n,ratio,groups}=bayPlan(e,L);
-  if(!e.existing&&!e.meshOnly&&e.style==='gate')continue;
+  if(!e.existing&&!e.meshOnly&&(e.style||e.type)==='gate'){
+   const fill=gateTopFillInfo(s,e);
+   if(fill?.ref&&!fill.ref.panelType&&fill.ref.meshFix==='band'){
+    const fillBands=postBandCount(fill.fillHeight);
+    for(const p of [a,b]){
+     const k=key(p,e),ps=postSpecs.get(k)||{dia:e.postDia,shape:e.postShape??'round'};
+     const prev=bandPosts.get(k);
+     bandPosts.set(k,{count:Math.max(prev?.count||0,fillBands),dia:ps.dia,shape:ps.shape});
+    }
+    const topRails=gateTopFillRails(fill),netSpan=Math.max(.05,L-(e.postDia??89.1)/1000);
+    const railBands=topRails.length*Math.ceil(netSpan-1e-8);
+    if(railBands>0){
+     auto.band+=railBands;
+     addBucket(bandBuckets,bandSpec('rail',fill.ref.railDia??null,fill.ref.railShape??'round'),railBands);
+    }
+   }
+   continue;
+  }
   if(!e.existing&&!e.meshOnly&&!(e.postCap||e.meshFix==='band'||active(e)&&ringTop(e)))continue;
   for(let j=0;j<=n;j++){
    const k=key({x:a.x+(b.x-a.x)*ratio(j),z:a.z+(b.z-a.z)*ratio(j)},e);
@@ -286,7 +334,7 @@ function meshFittings(s,key,auto){
    if(!e.panelType&&e.meshFix==='band'){
     const ps=postSpecs.get(k)||{dia:e.postDia,shape:'round'};
     const prev=bandPosts.get(k);
-    const count=Math.max(prev?.count||0,Math.ceil((e.postLength??2)*1.5-1e-8));
+    const count=Math.max(prev?.count||0,postBandCount(e.height));
     bandPosts.set(k,{count,dia:ps.dia,shape:ps.shape});
    }
   }
@@ -310,18 +358,24 @@ function meshFittings(s,key,auto){
  return {bandBuckets,previewSpecs};
 }
 function accessoryCount(s){
- const edges=s.edges.filter(active),points=new Map(),endpoints=[],adj=new Map();
- for(const e of edges)for(const i of [e.a,e.b]){const p=s.nodes[i];if(!endpoints.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<=.005+1e-9))endpoints.push(p)}
+ const edges=s.edges.filter(active),topFillEdges=[],points=new Map(),endpoints=[],adj=new Map();
+ for(const e of s.edges){
+  if(e.existing||(e.style||e.type)!=='gate')continue;
+  const fill=gateTopFillInfo(s,e),ys=gateTopFillRails(fill);
+  if(ys.length)topFillEdges.push({e,fill,ys});
+ }
+ for(const e of [...edges,...topFillEdges.map(item=>item.e)])for(const i of [e.a,e.b]){const p=s.nodes[i];if(!endpoints.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<=.005+1e-9))endpoints.push(p)}
  const key=(p,e)=>{const q=endpoints.find(q=>Math.hypot(p.x-q.x,p.z-q.z)<=.005+1e-9)||p;return q.x.toFixed(4)+','+q.z.toFixed(4)+'@'+(e.wallHeight||0)};
- function add(p,q,e,j){const k=key(p,e);if(!points.has(k))points.set(k,{p,arms:[]});const L=Math.hypot(q.x-p.x,q.z-p.z);points.get(k).arms.push({x:(q.x-p.x)/L,z:(q.z-p.z)/L,e,j})}
+ function add(p,q,e,j,extra={}){const k=key(p,e);if(!points.has(k))points.set(k,{p,arms:[]});const L=Math.hypot(q.x-p.x,q.z-p.z);if(L<1e-9)return;points.get(k).arms.push({x:(q.x-p.x)/L,z:(q.z-p.z)/L,e,j,...extra})}
  edges.forEach((e,j)=>{const a=s.nodes[e.a],b=s.nodes[e.b],{count:n,ratio}=bayPlan(e,length(e,s));add(a,b,e,j);add(b,a,e,j);for(let i=1;i<n;i++){const p={x:a.x+(b.x-a.x)*ratio(i),z:a.z+(b.z-a.z)*ratio(i)};add(p,a,e,j);add(p,b,e,j)}for(const p of [a,b]){const k=key(p,e);if(!adj.has(k))adj.set(k,[]);adj.get(k).push(j)}});
+ for(const {e,ys} of topFillEdges){const a=s.nodes[e.a],b=s.nodes[e.b];add(a,b,e,-1,{heights:ys,isGateTopFill:true});add(b,a,e,-1,{heights:ys,isGateTopFill:true});}
  const opposite=(a,b)=>Math.abs(a.x*b.x+a.z*b.z+1)<1e-6;
  const kind=arms=>arms.length===1?'end':arms.length===2?(opposite(arms[0],arms[1])?'middle':'corner'):'junction';
  const auto=Object.fromEntries(Object.keys(names).map(k=>[k,0]));let middle=0,ends=0,corners=0,junctionArms=0;
  for(const p of points.values()){
   const k=kind(p.arms);if(k==='middle')middle++;else if(k==='end')ends++;else if(k==='corner')corners++;else junctionArms+=p.arms.length;
-  if(p.arms.some(a=>ringTop(a.e)))auto.ring++;
-  const rows=new Map();for(const arm of p.arms){const heights=levels(arm.e);heights.forEach((y,i)=>{const id=y.toFixed(5);if(!rows.has(id))rows.set(id,[]);rows.get(id).push({...arm,ring:ringTop(arm.e)&&i===heights.length-1})})}
+  if(p.arms.some(a=>!a.isGateTopFill&&ringTop(a.e)))auto.ring++;
+  const rows=new Map();for(const arm of p.arms){const heights=arm.heights||levels(arm.e);heights.forEach((y,i)=>{const id=y.toFixed(5);if(!rows.has(id))rows.set(id,[]);rows.get(id).push({...arm,ring:!arm.isGateTopFill&&ringTop(arm.e)&&i===heights.length-1})})}
   for(const arms of rows.values()){const type=kind(arms);if(type==='middle'){if(!arms.some(a=>a.ring))auto.through++}else if(type==='end')auto.tail++;else if(type==='corner')auto.corner++;else auto.tail+=arms.length}
  }
  // Each span is one installed rail. A straight shared top joint needs a link too.
@@ -367,10 +421,15 @@ function accessoryCount(s){
   automatic:auto.band,
   total:items.find(i=>i.key==='band').total
  };
- return{railCount:edges[0]?.railCount??0,topFix:edges.length?(edges.every(ringTop)?'環帽':edges.every(e=>!ringTop(e))?'橫通管夾':'逐段設定'):'不適用',stockLength:edges.length&&edges.every(e=>stock(e)===stock(edges[0]))?stock(edges[0]):null,geometry:{posts:points.size,middle,ends,corners,junctionArms,straightRuns:runs},rules:'橫桿依各段跨數×排數計支，管長只供採購參考；中間柱每排1個橫通，起迄每排1個尾管夾，轉角每排1組取代管夾。環帽每柱1個，選環帽的直線頂排每6米估1片結合片，舊環帽設定仍按接頭。束夾依立柱與橫桿管徑規格分開估算：每2米立柱3個、每2米橫桿2個，逐件進位。門本體配件另計；只裝網及既有段不自動帶入新配件。',items,displayItems,bandItems,bandTableItems,bandSummary};
+ return{railCount:edges[0]?.railCount??0,topFix:edges.length?(edges.every(ringTop)?'環帽':edges.every(e=>!ringTop(e))?'橫通管夾':'逐段設定'):'不適用',stockLength:edges.length&&edges.every(e=>stock(e)===stock(edges[0]))?stock(edges[0]):null,geometry:{posts:points.size,middle,ends,corners,junctionArms,straightRuns:runs},rules:'橫桿依各段跨數×排數計支（含門上方補圍籬），管長只供採購參考；中間柱每排1個橫通，起迄每排1個尾管夾，轉角每排1組取代管夾。環帽每柱1個，選環帽的直線頂排每6米估1片結合片，舊環帽設定仍按接頭。束夾依立柱與橫桿管徑規格分開估算：立柱束夾依菱形網高每米2個（1.5 m 為 3 個、3 m 為 6 個）、橫桿每2米2個，逐件進位，含門上方補圍籬。門本體配件另計；只裝網及既有段不自動帶入新配件。',items,displayItems,bandItems,bandTableItems,bandSummary};
+}
+function gateTopFillRails(fill){
+ if(!fill)return [];
+ const lowRail=Math.min(fill.top-.025,fill.bottom+.025),highRail=fill.top-.025;
+ return fill.fillHeight>=1.2?[lowRail,(lowRail+highRail)/2,highRail]:highRail-lowRail>.03?[lowRail,highRail]:[highRail];
 }
 function gateTopFillInfo(s,e){
- if(!e||e.style!=='gate')return null;
+ if(!e||e.style!=='gate'||e.existing)return null;
  const mode=e.gateTopFill??'auto';
  if(mode==='none')return null;
  const a=s?.nodes?.[e.a],b=s?.nodes?.[e.b],near=(p,q)=>p&&q&&Math.hypot(p.x-q.x,p.z-q.z)<=.005+1e-9;
@@ -383,8 +442,8 @@ function gateTopFillInfo(s,e){
   if(!Number.isFinite(top)||top<=e.height+.005)return null;
   return {mode:'custom',bottom:e.height,top,fillHeight:Number((top-e.height).toFixed(3)),ref};
  }
- if(e.existing||!ref||ref.height<=e.height+.005)return null;
+ if(!ref||ref.height<=e.height+.005)return null;
  return {mode:'auto',bottom:e.height,top:ref.height,fillHeight:Number((ref.height-e.height).toFixed(3)),ref};
 }
-const api={bayPlan,cutProfiles,cutSizes,bayControls,setBayOption,toCm,defaultWallWidth,wallWidthCm,wallFootprint,panelInfo,boardLayout,boardRun,boardOrder,boardOrderRows,boardOrderText,validateKerf,defaultKerfMm,validateSection,railGroups,accessoryCount,isAdjustmentKey,bandSpec,parseBandKey,names,capNames,meshFixNames,gateTopFillInfo};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
+const api={bayPlan,cutProfiles,cutSizes,bayControls,setBayOption,toCm,defaultWallWidth,wallWidthCm,wallFootprint,panelInfo,boardLayout,boardRun,boardOrder,boardOrderRows,boardOrderText,validateKerf,defaultKerfMm,validateSection,railGroups,accessoryCount,isAdjustmentKey,bandSpec,parseBandKey,postBandCount,names,capNames,meshFixNames,gateTopFillInfo,gateTopFillRails};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
 })(globalThis);

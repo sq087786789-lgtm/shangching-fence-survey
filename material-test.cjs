@@ -218,3 +218,12 @@ console.log('PASS span quantity 12/3×2=8, per-segment rounding and spec groups,
  assert.deepEqual(Array.from(flScope.module.exports.selectedItems().map(i=>i.id)),['band']);
  console.log('PASS spec-split post/rail band clamps, mixed/gate/simple cases, per-spec & legacy adjustments, validation, studio rail card/outputs, confirmation parts grouping and fitting-library mapping');
 }
+// Post band clamp count uses mesh height x 2 (1.5m -> 3, 1.8m -> 4, 2.0m -> 4, 3.0m -> 6).
+{
+ for(const [height,postLength,base,expected] of [[1.5,2,'direct',3],[1.5,2.5,'direct',3],[1.8,2.3,'direct',4],[2,2.5,'direct',4],[3,3,'plate',6],[3,3.5,'direct',6]]){
+  const j=single(4,0);Object.assign(j.segments[0],{spacing:2,height,postLength,base,depth:base==='plate'?0:.5,meshFix:'band'});
+  const acc=materials.accessoryCount(api.design());
+  assert.equal(acc.bandSummary.postAuto,3*expected,'height '+height+'m (postLength '+postLength+'m) should give '+expected+' bands per post');
+ }
+ console.log('PASS post band clamp count follows mesh height x 2 (1.5m=3, 1.8m=4, 2.0m=4, 3.0m=6)');
+}

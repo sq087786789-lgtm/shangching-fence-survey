@@ -13,8 +13,11 @@ vm.createContext(appCtx);
 vm.runInContext(appSrc,appCtx);
 const app=appCtx.api;
 
-// 1. 3m fence + 2m gate => auto overhead fill 1m (flush to 3m), unchanged BOM/quote
+// 1. 3m fence + 2m gate => auto overhead fill 1m (flush to 3m), rails/clamps/quote include overhead fill while mesh/posts/gates stay unchanged
 const survey=app.fresh();
+survey.rates.railPiece=400;
+survey.rates.part_through=50;
+survey.rates.part_tail=25;
 survey.segments[0].height=3;
 survey.segments[0].postLength=3.5;
 survey.segments[1].height=3;
@@ -41,23 +44,72 @@ const gateSeg=survey.segments[gateIndex];
 assert.ok(app.gateTopFillFields(gateSeg,autoFill).includes('平高 3 m'));
 assert.ok(app.segmentSummaryText(gateSeg,autoFill).includes('門上補網 1 m（平高 3 m）'));
 
-// Verify BOM & pricing do not change when switching gateTopFill between auto / none / custom
+const getPart=(d,k)=>materials.accessoryCount(d).items.find(p=>p.key===k).total;
+const railQty=d=>materials.railGroups(d).reduce((n,g)=>n+g.qty,0);
+
+// Switching gateTopFill to 'none' removes overhead fill rails, clamps and rail/clamp cost while keeping mesh/posts/gates identical
 survey.segments[gateIndex].gateTopFill='none';
 app.validate(survey);
 app.set(survey);
-assert.deepEqual(app.estimate(),baseEstimate);
-assert.equal(app.quote().total,baseQuote);
-assert.equal(materials.gateTopFillInfo(app.design(),app.design().edges[gateIndex]),null);
+const noneEstimate=app.estimate();
+const noneQuote=app.quote().total;
+const noneDesign=app.design();
+assert.equal(noneEstimate.mesh,baseEstimate.mesh);
+assert.equal(noneEstimate.posts,baseEstimate.posts);
+assert.equal(noneEstimate.gates,baseEstimate.gates);
+assert.equal(railQty(design)-railQty(noneDesign),2,'1m auto fill adds 2 overhead rails');
+assert.equal(getPart(design,'through')-getPart(noneDesign,'through'),1,'straight gate top rail joins with 1 through clamp');
+assert.equal(getPart(design,'tail')-getPart(noneDesign,'tail'),2,'auto fill adds 2 net tail clamps (lower rail x2 + outer top - replaced fence tail)');
+assert.equal(getPart(design,'corner')-getPart(noneDesign,'corner'),0);
+assert.ok(baseQuote>noneQuote,'overhead fill rails and clamps are included in quote total');
+assert.equal(materials.gateTopFillInfo(noneDesign,noneDesign.edges[gateIndex]),null);
 
+// Custom 3.2m (1.2m fill => 3 rails at 2.025, 2.6, 3.175; none match 2.975) adds 3 rails and 6 tail clamps
 survey.segments[gateIndex].gateTopFill='custom';
 survey.segments[gateIndex].gateTopHeight=3.2;
 app.validate(survey);
 app.set(survey);
-assert.deepEqual(app.estimate(),baseEstimate);
-assert.equal(app.quote().total,baseQuote);
+const customEstimate=app.estimate();
 const customDesign=app.design();
+assert.equal(customEstimate.mesh,baseEstimate.mesh);
+assert.equal(customEstimate.posts,baseEstimate.posts);
+assert.equal(customEstimate.gates,baseEstimate.gates);
+assert.equal(railQty(customDesign)-railQty(noneDesign),3,'1.2m custom fill adds 3 overhead rails');
+assert.equal(getPart(customDesign,'through')-getPart(noneDesign,'through'),0);
+assert.equal(getPart(customDesign,'tail')-getPart(noneDesign,'tail'),6);
 const customFill=materials.gateTopFillInfo(customDesign,customDesign.edges[gateIndex]);
 assert.deepEqual({mode:customFill.mode,bottom:customFill.bottom,top:customFill.top,fillHeight:customFill.fillHeight},{mode:'custom',bottom:2,top:3.2,fillHeight:1.2});
+
+// Existing gate => no auto or custom fill rails/clamps
+const existingGateDesign=structuredClone(customDesign);
+existingGateDesign.edges[gateIndex].existing=true;
+assert.equal(materials.gateTopFillInfo(existingGateDesign,existingGateDesign.edges[gateIndex]),null);
+assert.equal(railQty(existingGateDesign),railQty(noneDesign));
+assert.equal(getPart(existingGateDesign,'tail'),getPart(noneDesign,'tail'));
+
+// Exact screenshot scenario: 3m 3-rail fence -> straight 2m single gate (1.50m opening, auto fill) -> 90deg corner 3m 3-rail fence, meshFix='band'
+{
+ const sCase=app.fresh();
+ sCase.segments=[
+  {...sCase.segments[0],type:'fence',length:4,spacing:2,height:3,postLength:3.5,railCount:3,turn:0,postDia:48.6,railDia:30,meshFix:'band',topFix:'through',postCap:''},
+  {...sCase.segments[2],type:'gate',gate:'single',length:1.5891,gateOpening:1.5,gatePostDia:89.1,height:2,postLength:2.5,turn:0,gateTopFill:'auto'},
+  {...sCase.segments[0],id:sCase.segments[0].id+'-b',type:'fence',length:4,spacing:2,height:3,postLength:3.5,railCount:3,turn:90,postDia:48.6,railDia:30,meshFix:'band',topFix:'through',postCap:''}
+ ];
+ app.validate(sCase);
+ app.set(sCase);
+ const scDesign=app.design();
+ const scAcc=materials.accessoryCount(scDesign);
+ const scPart=k=>scAcc.items.find(p=>p.key===k).automatic;
+ assert.equal(railQty(scDesign),14,'6 + 2 overhead + 6 = 14 rails');
+ assert.equal(scPart('corner'),1,'90deg corner at gate top rail = 1 corner');
+ assert.equal(scPart('through'),7,'3 mid (seg0) + 1 straight gate top + 3 mid (seg2) = 7 through');
+ assert.equal(scPart('tail'),12,'3 end (seg0) + (2 fence + 1 gate lower) left + (2 fence + 1 gate lower) right + 3 end (seg2) = 12 tail');
+ assert.equal(scAcc.bandItems.find(i=>i.key==='band_post_48p6').automatic,24,'4 fence posts x 6 bands (3m mesh height)');
+ assert.equal(scAcc.bandItems.find(i=>i.key==='band_post_89p1').automatic,12,'2 shared gate posts x 6 bands (3m mesh height)');
+ assert.equal(scAcc.bandItems.find(i=>i.key==='band_rail_30').automatic,28,'12 fence + 4 gate overhead (2 x ceil(1.5)) + 12 fence = 28 rail bands');
+ assert.equal(scAcc.bandSummary.total,64);
+}
+app.set(survey);
 
 // Validation guards
 assert.throws(()=>app.validate({...survey,segments:survey.segments.map((s,i)=>i===gateIndex?{...s,gateTopFill:'bad'}:s)}));
@@ -75,10 +127,10 @@ app.set(equalSurvey);
 const equalDesign=app.design();
 assert.equal(materials.gateTopFillInfo(equalDesign,equalDesign.edges.find(e=>e.style==='gate')),null);
 
-// Existing gate => no auto fill
-const existingGateDesign=structuredClone(design);
-existingGateDesign.edges[gateIndex].existing=true;
-assert.equal(materials.gateTopFillInfo(existingGateDesign,existingGateDesign.edges[gateIndex]),null);
+// Existing gate => no auto fill (already verified above for custom too)
+const existingAutoDesign=structuredClone(design);
+existingAutoDesign.edges[gateIndex].existing=true;
+assert.equal(materials.gateTopFillInfo(existingAutoDesign,existingAutoDesign.edges[gateIndex]),null);
 
 // 2. Confirmation report & CAD SVG verification
 delete survey.segments[gateIndex].gateTopFill;
@@ -99,9 +151,9 @@ assert.ok(gateDrawing.svg.includes('門上補網 1 m'));
 assert.ok(gateDrawing.svg.includes('門高 2 m｜門上補圍籬 1 m（平高 3 m）'));
 
 // CAD SVG with gateTopFill = 'none' has no overhead fill
-const noneDesign=structuredClone(autoDesign);
-noneDesign.edges[gateIndex].gateTopFill='none';
-const noneGateDrawing=confirmation.drawings(noneDesign).find(d=>d.svg.includes('雙開門正面'));
+const noneCadDesign=structuredClone(autoDesign);
+noneCadDesign.edges[gateIndex].gateTopFill='none';
+const noneGateDrawing=confirmation.drawings(noneCadDesign).find(d=>d.svg.includes('雙開門正面'));
 assert.ok(noneGateDrawing);
 assert.ok(!noneGateDrawing.svg.includes('data-gate-top-fill='));
 
