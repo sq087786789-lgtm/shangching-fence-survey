@@ -11,8 +11,10 @@ function formatDate(now=new Date()){
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 }
 function caseFolderName(project={},now=new Date()){
- const clean=(v,fallback,max)=>String(v||fallback).trim().replace(/[\\/:*?"<>|\r\n]/g,'_').slice(0,max)||fallback;
- return formatDate(now)+'｜'+clean(project.address,'未填地點',70)+'｜'+clean(project.client,'未填姓名',40)+' '+clean(project.name,'未命名案件',40);
+ const clean=(v,max)=>String(v||'').trim().replace(/[\\/:*?"<>|\r\n]/g,'_').slice(0,max);
+ const address=clean(project.address,70),client=clean(project.client,40),name=clean(project.name,40)||'未命名案件';
+ const title=[client,name].filter(Boolean).join(' ');
+ return [formatDate(now),address,title].filter(Boolean).join('｜');
 }
 function isCaseOrRevisionFolder(info){
  const kind=info?.appProperties?.sqKind;

@@ -69,6 +69,11 @@
 - `drive.js`：新增 `formatDate()`（`Asia/Taipei` `YYYY-MM-DD`），`caseFolderName()` 改為 `YYYY-MM-DD｜地點｜姓名 案件名`（內部 `資料版本_` 子資料夾仍保留 `formatStamp()` 時分秒以區分同日版本）。
 - `studio.html`、`index.html`、`drive-test.cjs`：同步文案為「日期｜地點｜姓名 案件名」、更新測試斷言與 `drive.js?v=drive-v5`。
 
+### 2026-12-21 追加 7：工作室移除客戶姓名與地點欄位，省略空欄前綴
+
+- `studio.html`：移除 `#studioCloudCard` 內的 `客戶姓名（選填）`（`#studioClient`）與 `地點（選填）`（`#studioAddress`）輸入欄，保留 `studioCloudBridge` 內部 `meta.client`／`meta.address` 以免從雲端編輯勘查案時遺失既有資料；說明文案改為「日期｜案件名」。
+- `drive.js`、`index.html`、`drive-test.cjs`：`caseFolderName()` 省略空的地點／姓名（不再出現 `未填地點｜未填姓名`），快取升至 `drive.js?v=drive-v6`；更新測試驗證無 `#studioClient`／`#studioAddress` 且勘查案重存時仍保留既有 `client`／`address`。
+
 ## 2026-12-18 交接檔瘦身與歷史歸檔
 
 - 將 `2026-12-14` 及更早交接紀錄無損移至 [HANDOFF-2026-12-14-and-earlier.md](docs/handoff-archive/HANDOFF-2026-12-14-and-earlier.md)，並於本檔頂部補上穩定基準、紅線速查與歸檔維護規範，大幅縮減單次讀取量。

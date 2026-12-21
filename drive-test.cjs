@@ -21,8 +21,9 @@ function createDriveMock(){
 }
 async function run(){
  assert.equal(caseFolderName({client:'王先生',address:'內埔鄉／農地',name:'東側圍籬'},new Date('2026-10-24T03:04:05Z')),'2026-10-24｜內埔鄉／農地｜王先生 東側圍籬');
+ assert.equal(caseFolderName({name:'合成測試案件'},new Date('2026-10-24T03:04:05Z')),'2026-10-24｜合成測試案件');
  const mock=createDriveMock();let token='test-token';const store=createStore({fetch:mock.fetch,getToken:()=>token}),snapshot={caseId:'case-test',format:'sq-field-survey',project:{name:'合成測試案件'},design:{edges:[{length:150,note:'內部備註',excavator:'需要怪手'}]},photos:[{id:'test-photo',caption:'測試照片',dataUrl:'data:image/jpeg;base64,/9j/'}]};
- const first=await store.save(snapshot,'root-test');assert.ok(first.id);assert.match(first.name,/^\d{4}-\d{2}-\d{2}｜未填地點｜未填姓名 合成測試案件$/);assert.match(mock.files.get(first.currentFolderId).name,/^資料版本_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/);assert.equal(first.updated,false);assert.equal(first.pruned,0);assert.equal((await store.list('root-test')).files.length,1);assert.deepEqual(mock.uploads.map(f=>f.name),['完整勘查資料.json','3D設計參數.json','01-test-photo.jpg','照片說明.json']);const design=JSON.parse(await mock.uploads[1].body.text());assert.equal(design.edges[0].note,undefined);assert.equal(snapshot.design.edges[0].note,'內部備註');assert.deepEqual([...new Uint8Array(await mock.uploads[2].body.arrayBuffer())],[255,216,255]);
+ const first=await store.save(snapshot,'root-test');assert.ok(first.id);assert.match(first.name,/^\d{4}-\d{2}-\d{2}｜合成測試案件$/);assert.match(mock.files.get(first.currentFolderId).name,/^資料版本_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/);assert.equal(first.updated,false);assert.equal(first.pruned,0);assert.equal((await store.list('root-test')).files.length,1);assert.deepEqual(mock.uploads.map(f=>f.name),['完整勘查資料.json','3D設計參數.json','01-test-photo.jpg','照片說明.json']);const design=JSON.parse(await mock.uploads[1].body.text());assert.equal(design.edges[0].note,undefined);assert.equal(snapshot.design.edges[0].note,'內部備註');assert.deepEqual([...new Uint8Array(await mock.uploads[2].body.arrayBuffer())],[255,216,255]);
  const loaded=await store.load(first.id);assert.equal(loaded.photos[0].dataUrl,snapshot.photos[0].dataUrl);assert.equal(loaded.cloudCase.revisionId,first.currentFolderId);
  loaded.project.name='修改多次';loaded.design.edges[0].length=168;const second=await store.save(loaded,'root-test');assert.equal(second.id,first.id);assert.notEqual(second.currentFolderId,first.currentFolderId);assert.equal(second.updated,true);assert.equal(second.pruned,0);assert.equal((await store.list('root-test')).files.length,1);assert.equal([...mock.files.values()].filter(f=>!f.trashed&&f.appProperties?.sqKind==='survey-revision'&&f.appProperties?.sqOwner===first.id).length,2);assert.equal((await store.load(first.id)).design.edges[0].length,168);assert.equal((await store.loadPrevious(first.id)).design.edges[0].length,150);assert.equal((await store.loadPrevious(first.id)).cloudCase.revisionId,second.currentFolderId);
  const writes=mock.requests.filter(r=>r.options.method==='POST').length;await assert.rejects(store.save(loaded,'root-test'),/較新/);assert.equal(mock.requests.filter(r=>r.options.method==='POST').length,writes);
@@ -59,18 +60,18 @@ async function run(){
  const list=await (await mock.fetch('https://www.googleapis.com/drive/v3/files?'+new URLSearchParams({q:"'root-test' in parents",pageSize:'1'}))).json();assert.ok(list.nextPageToken);const next=await (await mock.fetch('https://www.googleapis.com/drive/v3/files?'+new URLSearchParams({q:"'root-test' in parents",pageSize:'1',pageToken:list.nextPageToken}))).json();assert.notEqual(next.files[0].id,list.files[0].id);
  const studioHtml=fs.readFileSync(path.join(__dirname,'studio.html'),'utf8');
  assert.equal((studioHtml.match(/id="project"/g)||[]).length,1,'studio.html should have exactly one #project input');
- for(const removed of ['id="example"','載入示範配置','快速開始','接點／方向進階']){
+ for(const removed of ['id="example"','載入示範配置','快速開始','接點／方向進階','id="studioClient"','id="studioAddress"','客戶姓名（選填）','地點（選填）']){
   assert.ok(!studioHtml.includes(removed),'studio.html should no longer include '+removed);
  }
  assert.match(studioHtml,/<header>[\s\S]*?<label for="project">案件名稱<\/label><input id="project"/);
  assert.match(studioHtml,/drive-config\.js/);assert.match(studioHtml,/drive\.js/);
- for(const controlId of ['studioCloudCard','studioClient','studioAddress','driveConnect','driveFolder','driveSave','driveSaveAs','driveLoad','driveImport','driveDisconnect','driveCases','driveMore','drivePrevious','driveRestore','driveCaseStatus','driveFolderName','driveResult','driveSearch','driveSearchCount','driveDialog','driveClose','driveMessage']){
+ for(const controlId of ['studioCloudCard','driveConnect','driveFolder','driveSave','driveSaveAs','driveLoad','driveImport','driveDisconnect','driveCases','driveMore','drivePrevious','driveRestore','driveCaseStatus','driveFolderName','driveResult','driveSearch','driveSearchCount','driveDialog','driveClose','driveMessage']){
   assert.ok(studioHtml.includes('id="'+controlId+'"'),'studio.html missing #'+controlId);
  }
  const cloudScriptMatch=studioHtml.match(/<script>\s*\(function\(\)\{\s*if\(new URLSearchParams\(location\.search\)\.has\('embed'\)\)return;\s*const cloudKey='sq-survey-studio-cloud-v1';[\s\S]*?\}\)\(\);\s*<\/script>/);
  assert.ok(cloudScriptMatch,'studio cloud bridge script not found');
  const cloudScript=cloudScriptMatch[0].replace(/^<script>|<\/script>$/g,'');
- const storage=new Map(),els={studioClient:{value:'',addEventListener(){}},studioAddress:{value:'',addEventListener(){}},studioCloudSummary:{textContent:''},studioCloudCard:{open:false,scrollIntoView(){}},cloudToggle:{},driveConnect:{focus(){}}};
+ const storage=new Map(),els={studioCloudSummary:{textContent:''},studioCloudCard:{open:false,scrollIntoView(){}},cloudToggle:{},driveConnect:{focus(){}}};
  let studioState={format:'sq-fence-design',version:1,name:'北側圍籬',nodes:[{x:0,z:0},{x:4,z:0}],edges:[{a:0,b:1,style:'clamp',height:1.8,spacing:2,postDia:48.6,postLength:2,thickness:1.8,railShape:'round',railDia:30,depth:.5,wire:3.4,mesh:50,meshMat:'galv',material:'galv',base:'direct',angle:0,direction:1,brace:true}]};
  let driveStartConfig=null,caseChangedCalls=0,resetFolderCalls=0;
  const ctx={
@@ -96,11 +97,10 @@ async function run(){
  vm.runInNewContext(cloudScript,ctx);
  assert.ok(driveStartConfig,'surveyDrive.start should be invoked on studio.html');
  const studioMock=createDriveMock(),studioStore=createStore({fetch:studioMock.fetch,getToken:()=>'studio-token'});
- els.studioClient.value='王先生';els.studioAddress.value='內埔鄉農地';
  const studioSnap1=await driveStartConfig.snapshot();
- assert.equal(studioSnap1.format,'sq-studio-case');assert.equal(studioSnap1.project.name,'北側圍籬');assert.equal(studioSnap1.project.client,'王先生');assert.equal(studioSnap1.project.address,'內埔鄉農地');
+ assert.equal(studioSnap1.format,'sq-studio-case');assert.equal(studioSnap1.project.name,'北側圍籬');assert.equal(studioSnap1.project.client,'');assert.equal(studioSnap1.project.address,'');
  const studioSaved1=await studioStore.save(studioSnap1,'root-test');
- assert.match(studioSaved1.name,/^\d{4}-\d{2}-\d{2}｜內埔鄉農地｜王先生 北側圍籬$/);
+ assert.match(studioSaved1.name,/^\d{4}-\d{2}-\d{2}｜北側圍籬$/);
  assert.equal(driveStartConfig.saved(studioSaved1,studioSnap1.caseId),true);
  assert.equal(driveStartConfig.getIdentity().cloudCase.folderId,studioSaved1.id);
  studioState.name='北側圍籬二修';
@@ -112,10 +112,10 @@ async function run(){
  const surveySaved=await studioStore.save(surveyCase,'root-test');
  const surveyLoaded=await studioStore.load(surveySaved.id);
  await driveStartConfig.restore(surveyLoaded);
- assert.equal(studioState.name,'勘場原案');assert.equal(els.studioClient.value,'陳小姐');assert.equal(els.studioAddress.value,'潮州鎮');
+ assert.equal(studioState.name,'勘場原案');
  studioState.name='勘場改3D版';
  const mergedSnap=await driveStartConfig.snapshot();
- assert.equal(mergedSnap.format,'sq-field-survey');assert.equal(mergedSnap.segments.length,1);assert.equal(mergedSnap.photos.length,1);assert.equal(mergedSnap.project.name,'勘場改3D版');
+ assert.equal(mergedSnap.format,'sq-field-survey');assert.equal(mergedSnap.segments.length,1);assert.equal(mergedSnap.photos.length,1);assert.equal(mergedSnap.project.name,'勘場改3D版');assert.equal(mergedSnap.project.client,'陳小姐');assert.equal(mergedSnap.project.address,'潮州鎮');
  const surveyUpdated=await studioStore.save(mergedSnap,'root-test');
  assert.equal(surveyUpdated.id,surveySaved.id);assert.equal(surveyUpdated.updated,true);
  ctx.window.studioCloudBridge.reset();
