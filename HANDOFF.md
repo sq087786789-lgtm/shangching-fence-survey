@@ -55,6 +55,12 @@
 - `test.cjs`：補測顏色輔助函式、穿插計數、驗證邊界、不混色獨立原板排裁、預設原木棕格式相容、3D 雙色渲染、CSV／規格卡、CAD SVG 與確認單分組。
 - 驗證：`node --check`（4 核心檔）、`node test.cjs`、`node drive-test.cjs`、`git -c core.whitespace=cr-at-eol diff --check`、`Run-LocalChecks.cmd`（`FenceSurvey-20261223-145314-766.json`）全通過；隔離 Chrome CDP 驗證並目視確認 3D 雙色交錯與 CAD 雙色正面圖、`2:1` 切換、勘查表分色試算與手機 `390×844` 無水平溢位。
 
+### 2026-12-23 追加 6：柵欄扁方管橫桿、方管立柱、排除管夾配件與塑木板 14×2.5 cm
+
+- `fence-materials.js`：新增 `wood14`（寬 14 cm、厚 2.5 cm、原板 364 cm，支援原木棕／類灰色／雙色穿插）與 `isWoodPanel`；新增 `flatRailPresets`、`postShapeOf`、`railShapeOf`、`railShapeName`、`railSizeLabel`、`postSizeLabel`；`validateSection` 驗證 `postShape`（`round`/`square`）、`railShape`（`round`/`square`/`flat`）、`railWidth`（10–200 mm）、`railHeight`（10–300 mm）。`boardOrder` 含 `wood14` 時依 `woodByProfile` 分開排裁，不與 `7.2×1.1` 或跨色混裁。`clampActive` 排除所有柵欄圍籬與非圓管橫桿之管夾類配件（`through`/`tail`/`corner`/`ring`/`link`/`band`）與 `through170` 試切，保留立柱頂端管帽（橡膠／鍍鋅／不鏽鋼）。`railGroups` 支援扁方管／方管鍵名與顯示而不更動圓管原鍵。
+- `reference-drawing.js`、`studio.html`、`app.js`、`confirmation.js`、`index.html`：切換柵欄自動帶入扁方管 `25×50 mm`（常用 `20×40`／`25×50`／`30×60`／`40×80`＋其他自訂，仍可切換方管／圓管）並停用環帽與顯示不計管夾提示；開放柵欄立柱圓／方管（方管常用 `38`／`50`／`60`／`75`／`80`／`100 mm`＋自訂）；修正 `applyStyle` 先設 `panelType` 再呼叫 `unifyFenceSpecs` 以保留扁方管設定，並以 `?.` 保護精簡測試環境；3D `tube('flat')` 繪製矩形截面、`drawBoards` 依實際厚度（`0.025 m`）擠出，且略過柵欄管夾套環；CAD 標示 `data-rail-shape="flat"`、`橫桿 扁方管 W×H mm`、`立柱 □50 mm` 且不畫管夾；快取升至 `?v=picket-flat-wood14-1`。
+- `test.cjs`：更新 3 處舊柵欄管夾預期並補測扁方管預設／自訂、方管立柱、排除管夾與混合接點、保留非環帽、`railGroups`、`cutSizes`、`tube('flat')`、`wood14` 排板與分規格不混裁。
+
 ## 2026-12-21 工作室橫桿數量卡與分規格束夾顯示
 
 - **改動範圍**：

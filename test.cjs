@@ -359,8 +359,7 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  assert.equal(m.boardLayout({...ground,panelGap:3},2).count,19);
  assert.equal(a.estimate().mesh,0);
  const parts=a.estimate().accessories.items;
- assert.equal(parts.find(x=>x.key==='band').total,0);
- assert.equal(parts.find(x=>x.key==='tail').total,8);
+ for(const k of ['band','tail','through','corner','ring','link'])assert.equal(parts.find(x=>x.key===k).total,0,'picket excludes '+k);
  const snapshot={...survey,design:a.design(),quoteLines:a.lines(),quoteSummary:a.quote()};
  const model=report.model(snapshot,'quote');
  assert.match(model.summary,/菱形網 0 m.*柵欄 8 m/);
@@ -720,19 +719,25 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  assert.match(segSum,/離地 20 cm/);
  assert.match(segSum,/下 35 cm～上 155 cm（中間等分）/);
 
- // accessoryCount: matching custom rail heights share through-clamps; differing heights become tail clamps.
+ // accessoryCount: picket fences never emit pipe clamps (even with round rail), while mesh fences share/split by height.
+ const accPicket=mats.accessoryCount({name:'picket',nodes:[{x:0,z:0},{x:4,z:0},{x:8,z:0}],edges:[
+  {...custom3,a:0,b:1,railCount:2,postCap:'stainless'},{...custom3,a:1,b:2,railCount:2,postCap:'stainless'}
+ ]});
+ for(const k of ['through','tail','corner','ring','link','band'])assert.equal(accPicket.items.find(i=>i.key===k).total,0);
+ assert.equal(accPicket.items.find(i=>i.key==='stainlessCap').total,5);
+ const meshCustom={...custom3,panelType:''};
  const dSame={name:'same',nodes:[{x:0,z:0},{x:4,z:0},{x:8,z:0}],edges:[
-  {...custom3,a:0,b:1,railCount:2},{...custom3,a:1,b:2,railCount:2}
+  {...meshCustom,a:0,b:1,railCount:2},{...meshCustom,a:1,b:2,railCount:2}
  ]};
  const accSame=mats.accessoryCount(dSame);
  assert.equal(accSame.items.find(i=>i.key==='through').total,6);
  assert.equal(accSame.items.find(i=>i.key==='tail').total,4);
  const dDiff={name:'diff',nodes:[{x:0,z:0},{x:4,z:0},{x:8,z:0}],edges:[
-  {...custom3,a:0,b:1,railCount:2,railBottom:.35,railTop:1.55},{...custom3,a:1,b:2,railCount:2,railBottom:.45,railTop:1.55}
+  {...meshCustom,a:0,b:1,railCount:2,railBottom:.35,railTop:1.55},{...meshCustom,a:1,b:2,railCount:2,railBottom:.45,railTop:1.55}
  ]};
  const accDiff=mats.accessoryCount(dDiff);
- assert.equal(accDiff.items.find(i=>i.key==='through').total,5,'two inner mid posts (4) plus shared top rail (1)');
- assert.equal(accDiff.items.find(i=>i.key==='tail').total,6,'four ends plus two mismatched lower rails at shared post');
+ assert.equal(accDiff.items.find(i=>i.key==='through').total,6,'two inner mid posts (4) plus two shared rails at mesh fence');
+ assert.equal(accDiff.items.find(i=>i.key==='tail').total,4,'four ends');
 
  // Studio drawBoards, specRows/customerReport/csv, validate & CAD SVG.
  const stHtml=fs.readFileSync(require('path').join(__dirname,'studio.html'),'utf8');
@@ -812,18 +817,22 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  const shortModel=conf.model({...shortSv,design:(()=>{a.set(shortSv);return a.design();})()});
  assert.ok(shortModel.notices.some(t=>t.includes('立柱地上長度低於圍籬')));
 
- // User-reported overlap scenario: height=1.2m, panelBottom=0.45m, depth=0.3m, 2 rails.
+ // User-reported overlap scenario: picket excludes pipe-clamp labels; mesh keeps 尾管夾 without overlap.
  const ovDesign={format:'sq-fence-design',version:1,name:'防重疊測試',nodes:[{x:0,z:0},{x:4,z:0}],edges:[
   {...sCtx.ph.defaults,a:0,b:1,panelType:'wood',panelGap:3,height:1.2,panelBottom:.45,depth:.3,postLength:2,base:'direct',postDia:48.6,railDia:30,spacing:2,railCount:2,railLength:2}
  ]};
  const ovSvg=sCtx.ph.cadSVG(ovDesign,0,{front:true,plan:false,mesh:true,specifications:false});
- const findText=(label)=>{const m=ovSvg.match(new RegExp('<text class="([^"]+)" x="([\\d.e+-]+)" y="([\\d.e+-]+)" text-anchor="([^"]+)">'+label+'</text>'));assert.ok(m,'missing text: '+label);return {cls:m[1],x:Number(m[2]),y:Number(m[3]),anchor:m[4]};};
- const tTail=findText('尾管夾'),tClear=findText('離地 45 cm'),tPost=findText('立柱 Ø48.6 mm'),tHeight=findText('柵欄高 1.2 m');
+ const findTextIn=(svg,label)=>{const m=svg.match(new RegExp('<text class="([^"]+)" x="([\\d.e+-]+)" y="([\\d.e+-]+)" text-anchor="([^"]+)">'+label+'</text>'));assert.ok(m,'missing text: '+label);return {cls:m[1],x:Number(m[2]),y:Number(m[3]),anchor:m[4]};};
+ assert.doesNotMatch(ovSvg,/尾管夾|橫通管夾|環帽/);
+ const tClear=findTextIn(ovSvg,'離地 45 cm'),tPost=findTextIn(ovSvg,'立柱 Ø48.6 mm'),tHeight=findTextIn(ovSvg,'柵欄高 1.2 m');
  assert.match(tClear.cls,/dimLabel/,'vertical dimension label has white halo stroke');
  assert.match(tHeight.cls,/dimLabel/,'vertical dimension label has white halo stroke');
- assert.ok(tTail.x<=tClear.x-40,'尾管夾 sits well left of 離地 45 cm dimension line');
  assert.ok(tPost.x<=tHeight.x-40,'立柱 Ø48.6 mm sits well left of 柵欄高 1.2 m dimension line');
- assert.ok(Math.abs(tTail.y-tPost.y)>=22,'left callout labels do not overlap vertically');
+ const ovMesh={...ovDesign,edges:[{...ovDesign.edges[0],panelType:'',panelBottom:0}]};
+ const ovMeshSvg=sCtx.ph.cadSVG(ovMesh,0,{front:true,plan:false,mesh:true,specifications:false});
+ const mTail=findTextIn(ovMeshSvg,'尾管夾'),mPost=findTextIn(ovMeshSvg,'立柱 Ø48.6 mm'),mHeight=findTextIn(ovMeshSvg,'網高 1.2 m');
+ assert.ok(mTail.x<=mHeight.x-40,'尾管夾 sits well left of 網高 1.2 m dimension line');
+ assert.ok(Math.abs(mTail.y-mPost.y)>=22,'left callout labels do not overlap vertically');
 
  console.log('PASS picket board bottom clearance (panelBottom) and rail height adjustment (railBottom/railTop) across materials, studio, CAD, survey & confirmation');
 }
@@ -965,4 +974,158 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  assert.equal(conf.drawings(dGroup,true).length,1,'matching wood color & pattern merge');
 
  console.log('PASS wood-plastic board colors (brown, gray, alternate) & per-color stock ordering');
+}
+
+// Picket flat rectangular rail, square fence post, zero pipe clamps, and wood14 (14 x 2.5 cm) profile.
+{
+ const mats=require('./fence-materials.js'),conf=require('./confirmation.js');
+ const baseP={style:'clamp',panelType:'wood14',panelGap:3,wallHeight:0,height:1.5,postLength:2.2,depth:.5,base:'direct',postDia:48.6,railDia:50,railShape:'flat',railWidth:25,railHeight:50,spacing:2,railCount:2,railLength:2};
+
+ // Survey switching to picket defaults to flat 25x50 rail and clears ring cap.
+ const sv=a.blankDesign();
+ sv.segments[0].postCap='ring';
+ a.set(sv);
+ vm.runInContext("setComponentStyle(data.segments[0],'picket')",context);
+ assert.equal(sv.segments[0].railShape,'flat');
+ assert.equal(sv.segments[0].railWidth,25);
+ assert.equal(sv.segments[0].railHeight,50);
+ assert.equal(sv.segments[0].railDia,50);
+ assert.equal(sv.segments[0].postCap,'');
+
+ // Validation bounds for postShape, railShape, railWidth, railHeight.
+ for(const ok of [{postShape:'round'},{postShape:'square'},{railShape:'flat',railWidth:20,railHeight:40},{railShape:'flat',railWidth:40,railHeight:80},{railShape:'flat',railWidth:35,railHeight:70},{panelType:'wood14'}])mats.validateSection({...baseP,...ok});
+ for(const bad of [{postShape:'hex'},{railShape:'oval'},{railWidth:9},{railWidth:201},{railHeight:9},{railHeight:301},{railWidth:NaN},{railHeight:'50'}])assert.throws(()=>mats.validateSection({...baseP,...bad}));
+
+ // Picket excludes ALL pipe clamps even with round rail, topFix=ring, postCap=ring, meshFix=band; retains non-ring caps.
+ const picketClampTest={name:'no-clamp',nodes:[{x:0,z:0},{x:6,z:0}],edges:[
+  {...baseP,a:0,b:1,railShape:'round',topFix:'ring',postCap:'ring',meshFix:'band'}
+ ]};
+ const pAcc=mats.accessoryCount(picketClampTest);
+ for(const k of ['through','tail','corner','ring','link','band'])assert.equal(pAcc.items.find(i=>i.key===k).total,0,'picket must exclude '+k);
+ picketClampTest.edges[0].postCap='stainless';
+ assert.equal(mats.accessoryCount(picketClampTest).items.find(i=>i.key==='stainlessCap').total,4);
+ // cutSizes returns [] for picket / flat rail while bayPlan still computes post count.
+ assert.deepEqual(mats.cutSizes({...baseP,cutProfile:'through170',spanMode:'equal'},6),[]);
+ assert.equal(mats.bayPlan({...baseP,spanMode:'equal'},6).count,3);
+
+ // Mixed junction: round-rail mesh + flat-rail picket sharing a post -> mesh gets tail at junction, picket gets 0.
+ const mixed={name:'mix',nodes:[{x:0,z:0},{x:4,z:0},{x:8,z:0}],edges:[
+  {...baseP,a:0,b:1,panelType:'',railShape:'round',railDia:30,postCap:'',meshFix:''},
+  {...baseP,a:1,b:2,panelType:'wood14',railShape:'flat'}
+ ]};
+ const mixAcc=mats.accessoryCount(mixed);
+ assert.equal(mixAcc.items.find(i=>i.key==='through').total,2,'only mesh middle post');
+ assert.equal(mixAcc.items.find(i=>i.key==='tail').total,4,'mesh start & junction ends (2+2), picket adds 0');
+
+ // railGroups formatting for flat, square, and unchanged round.
+ const rgFlat=mats.railGroups({nodes:[{x:0,z:0},{x:4,z:0}],edges:[{...baseP,a:0,b:1}]});
+ assert.match(rgFlat[0].rateKey,/^railPiece_flat_2_25_50_/);
+ assert.match(rgFlat[0].name,/扁方管 25×50mm/);
+ const rgSq=mats.railGroups({nodes:[{x:0,z:0},{x:4,z:0}],edges:[{...baseP,a:0,b:1,railShape:'square',railDia:38}]});
+ assert.match(rgSq[0].rateKey,/^railPiece_sq_2_38_/);
+ assert.match(rgSq[0].name,/方管 □38mm/);
+ const rgRd=mats.railGroups({nodes:[{x:0,z:0},{x:4,z:0}],edges:[{...baseP,a:0,b:1,panelType:'',railShape:'round',railDia:30}]});
+ assert.match(rgRd[0].rateKey,/^railPiece_2_30_/);
+
+ // wood14 layout, colors, and strictly separated per-profile + per-color stock ordering.
+ assert.equal(mats.isWoodPanel({panelType:'wood14'}),true);
+ assert.equal(mats.boardLayout(baseP,2).count,11,'clear=1.9514m, width=0.14m, pitch=0.17m => 11 slats');
+ assert.match(mats.panelInfo(baseP).label,/寬 14 cm、厚 2.5 cm/);
+ const sv14=a.blankDesign();
+ sv14.segments=[
+  {...sv14.segments[0],id:'w14',length:4,height:1.5,spacing:2,postDia:50,postShape:'square',panelType:'wood14',panelGap:3,panelColor:'alternate',panelPattern:'1:1',railShape:'flat',railWidth:25,railHeight:50,railDia:50},
+  {...sv14.segments[0],id:'w7',length:4,height:1.5,spacing:2,postDia:48.6,panelType:'wood',panelGap:3,panelColor:'brown',railShape:'flat',railWidth:25,railHeight:50,railDia:50}
+ ];
+ a.set(sv14);
+ const ordMix=a.estimate().boardOrder;
+ assert.ok(ordMix.woodByProfile,'mixed wood and wood14 expose woodByProfile');
+ assert.equal(ordMix.woodByProfile.wood14.pieces,22);
+ assert.equal(ordMix.woodByProfile.wood14.byColor.brown.pieces,12);
+ assert.equal(ordMix.woodByProfile.wood14.byColor.gray.pieces,10);
+ assert.equal(ordMix.woodByProfile.wood14.byColor.brown.stock,6);
+ assert.equal(ordMix.woodByProfile.wood14.byColor.gray.stock,5);
+ assert.equal(ordMix.woodByProfile.wood14.stock,11);
+ assert.equal(ordMix.woodByProfile.wood.pieces,38);
+ assert.equal(ordMix.woodByProfile.wood.stock,19);
+ assert.equal(ordMix.stock,30,'never shares 364cm stock across wood and wood14');
+ assert.match(ordMix.totals.join('\n'),/14×2.5 cm.*原木棕 12 片、類灰色 10 片/);
+ assert.match(ordMix.totals.join('\n'),/7.2×1.1 cm/);
+ assert.match(mats.boardOrderRows(ordMix).flat().join(' '),/塑木板（14×2.5）/);
+
+ // Confirmation report shows square picket post □50mm and separates wood14 vs wood drawings.
+ const snap14={...sv14,design:a.design(),quoteLines:a.lines(),quoteSummary:a.quote()};
+ const cf14=conf.model(snap14);
+ assert.ok(cf14.materials.some(r=>r.name.includes('立柱 □50mm')),'square picket post prints □50mm');
+ assert.equal(conf.drawings(a.design(),true).length,2);
+
+ // Survey segmentSpecs exposes wood14, flat preset, and square post controls.
+ const spHtml=vm.runInContext('segmentSpecs(data.segments[0])',context);
+ assert.match(spHtml,/value="wood14"/);
+ assert.match(spHtml,/data-key="panelColor"/);
+ assert.match(spHtml,/data-key="postShape"/);
+ assert.match(spHtml,/data-key="railShape"/);
+ assert.match(spHtml,/data-key="railFlatPreset"/);
+
+ // Studio drawBoards thickness (0.025m), tube('flat'), unifyFenceSpecs, spec/CSV & CAD SVG.
+ const stHtml=fs.readFileSync(require('path').join(__dirname,'studio.html'),'utf8');
+ const stScript=stHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const drawPolys=[],drawLines=[];
+ const sCtx={window:{},globalThis:null,sqFenceMaterials:mats,URLSearchParams,location:{search:''},Math,Set,Map,Number,String,Object,Array,JSON,RegExp,Error,Infinity,NaN,isFinite,console,
+  view:'three',scale:80,colors:{galv:'#98a6b8',zinc:'#acb6c4',steel:'#c0cbd7',green:'#26734d',black:'#35414f',existing:'#cbd5e1'},
+  mix:(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:(a.y||0)+((b.y||0)-(a.y||0))*t,z:a.z+(b.z-a.z)*t}),lift:(p,y)=>({...p,y}),
+  shadeColor:c=>c,polygon:(ps,fill)=>drawPolys.push({ps,fill}),line:(a,b,color)=>drawLines.push({a,b,color})};
+ sCtx.globalThis=sCtx;sCtx.window.createFenceReference=require('./reference-drawing.js');
+ vm.createContext(sCtx);
+ vm.runInContext(
+  stScript.slice(stScript.indexOf('const accessoryNames='),stScript.indexOf('function renderBandAccessoryRows('))+
+  stScript.slice(stScript.indexOf('const defaults='),stScript.indexOf('const key='))+
+  stScript.slice(stScript.indexOf('function validate('),stScript.indexOf('try{const s=localStorage'))+
+  stScript.match(/function length\([^\n]+/)[0]+'\n'+
+  stScript.slice(stScript.indexOf('function tube('),stScript.indexOf('function mesh('))+
+  stScript.slice(stScript.indexOf('function drawBoards('),stScript.indexOf('function panel('))+
+  stScript.slice(stScript.indexOf('const meshNames='),stScript.indexOf('const {cadSVG'))+
+  ';const {cadSVG}=window.createFenceReference({length,outputEnabled,spanCount,railLevels,customerReport,accessoryCount});globalThis.pf={defaults,validate,unifyFenceSpecs,tube,drawBoards,customerReport,csv,cadSVG};',
+  sCtx
+ );
+ const fDesign={format:'sq-fence-design',version:1,name:'扁方管與14cm塑木',nodes:[{x:0,z:0},{x:4,z:0}],edges:[
+  {...sCtx.pf.defaults,...baseP,a:0,b:1,postShape:'square',postDia:50,panelColor:'alternate',panelPattern:'1:1'}
+ ]};
+ sCtx.pf.validate(fDesign);
+ sCtx.pf.unifyFenceSpecs(fDesign);
+ assert.equal(fDesign.edges[0].railShape,'flat','unifyFenceSpecs preserves flat rail on picket');
+ // wood14 draws 0.025m thick side extrusion.
+ sCtx.pf.drawBoards({x:0,z:0},{x:2,z:0},fDesign.edges[0],0);
+ const zs=drawPolys.flatMap(p=>p.ps.map(q=>q.z));
+ assert.ok(zs.some(z=>Math.abs(Math.abs(z)-.025)<1e-6),'wood14 thickness extrusion is 2.5 cm');
+ // tube('flat') creates rectangular cross-section: depth=12.5mm half, height=25mm half.
+ drawPolys.length=0;
+ sCtx.pf.tube({x:0,y:1,z:0},{x:2,y:1,z:0},.025,'galv','flat',.0125);
+ assert.equal(drawPolys.length,5,'4 sides + 1 end cap');
+ const ty=drawPolys.flatMap(p=>p.ps.map(q=>q.y)),tz=drawPolys.flatMap(p=>p.ps.map(q=>q.z));
+ assert.ok(Math.abs((Math.max(...ty)-Math.min(...ty))-.05)<1e-6,'flat tube height = 50 mm');
+ assert.ok(Math.abs((Math.max(...tz)-Math.min(...tz))-.025)<1e-6,'flat tube depth = 25 mm');
+ // Spec/CSV and CAD SVG output.
+ const fRep=sCtx.pf.customerReport(fDesign);
+ assert.ok(fRep.displayRows[0].some(r=>r.key==='postShape'&&r.value==='方管'));
+ assert.ok(fRep.displayRows[0].some(r=>r.key==='postDia'&&r.label==='立柱邊長'&&r.value==='50 mm'));
+ assert.ok(fRep.displayRows[0].some(r=>r.key==='railShape'&&r.value==='扁方管'));
+ assert.ok(fRep.displayRows[0].some(r=>r.key==='railDia'&&r.label==='橫桿尺寸'&&r.value==='25×50 mm'));
+ assert.ok(!fRep.displayRows[0].some(r=>r.key==='topFix'),'picket omits topFix');
+ assert.match(sCtx.pf.csv(fDesign),/25×50/);
+ const fSvg=sCtx.pf.cadSVG(fDesign,0,{front:true,plan:false,mesh:true});
+ assert.match(fSvg,/data-board="wood14" data-board-bottom="0" data-board-color="alternate"/);
+ assert.match(fSvg,/data-rail-shape="flat"/);
+ assert.match(fSvg,/橫桿 扁方管 25×50 mm/);
+ assert.match(fSvg,/立柱 □50 mm/);
+ assert.match(fSvg,/寬 14 cm、厚 2.5 cm/);
+ assert.doesNotMatch(fSvg,/data-mounted="(?:tail|through|ring)"/);
+
+ // Legacy picket JSON without railShape/postShape validates & produces zero pipe clamps.
+ const legacyP={format:'sq-fence-design',version:1,name:'舊柵欄',nodes:[{x:0,z:0},{x:4,z:0}],edges:[
+  {...sCtx.pf.defaults,a:0,b:1,panelType:'wood',panelGap:3,railShape:'round',railDia:30}
+ ]};
+ sCtx.pf.validate(legacyP);
+ for(const k of ['through','tail','corner','ring','link','band'])assert.equal(mats.accessoryCount(legacyP).items.find(i=>i.key===k).total,0);
+
+ console.log('PASS picket flat rail, square post, excluded pipe clamps & wood14 (14x2.5 cm)');
 }
