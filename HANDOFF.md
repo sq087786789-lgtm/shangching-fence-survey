@@ -24,6 +24,13 @@
   - 隔離本機 Chrome CDP 實測（無未捕獲例外）：`studio.html` 桌機 `1280×800`（35／95／155 cm 等分、烤漆浪板切換保留 20 cm、CAD 屬性與截圖目視核對、重整持久化、恢復預設＋復原／重做、1 排橫桿）、手機 `390×844` 無水平溢位（`sw=390, iw=390`）；`index.html` 手機 `390×844`（無水平溢位、嵌入 `studio.html?embed=1` 同步收到 `{pb:0.2,rb:0.35,rt:1.55}`、客戶確認單顯示離地 20 cm 與橫桿範圍）。未測實體手機或真實雲端案件。
 - **發布與回復**：依 `2026-12-14` 授權於重建 AI 索引後提交並推送 `main` 發布 GitHub Pages，另核對線上頁面。若需回復，可 `git revert` 本次提交並重跑 `node build-handoff.cjs`；保留既有未追蹤 `Run-LocalChecks.cmd`。
 
+### 2026-12-23 追加：修正 CAD 正面線稿文字重疊與放大工作室工具列按鈕
+
+- `reference-drawing.js`：垂直尺寸線文字改置中於線上並加白底描邊（`.dimLabel`）；左側標註改用獨立欄 `leftCalloutX` 與防碰撞 `placeLeftY`（最小垂直間距 22 px），`尾管夾` 就近對齊實際下排尾管夾、`環帽`／`橫通管夾`／`立柱 Ø`／`橫桿 Ø` 同步計入 `panelBottom`；快取參數 `studio.html`／`index.html` 升至 `?v=picket-heights-2`。
+- `studio.html`：桌機（`>=851 px`）`.workspaceTools` 按鈕放大至 `font-size:15px`、`min-height:40px`、`padding:7px 13px`，群組標籤 `13px` 粗體，`#quickSegment` `14px`，`.endpointMenu` 按鈕 `14px`／`38px`、標籤 `13px`。
+- `test.cjs`：補上 `height=1.2m, panelBottom=0.45m, depth=0.3m` 防重疊座標與 `.dimLabel` 斷言。
+- 驗證：`node --check reference-drawing.js`、`node test.cjs`、`node drive-test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261223-104017-728.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過；隔離 Chrome CDP 驗證並目視確認完整 CAD 正面圖零重疊、工作室 `1280×800`／`1920×900`／`960×720` 無畫布遮擋統計卡、`390×844` 無水平溢位。
+
 ## 2026-12-21 工作室橫桿數量卡與分規格束夾顯示
 
 - **改動範圍**：

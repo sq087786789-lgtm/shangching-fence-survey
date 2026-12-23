@@ -812,5 +812,18 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  const shortModel=conf.model({...shortSv,design:(()=>{a.set(shortSv);return a.design();})()});
  assert.ok(shortModel.notices.some(t=>t.includes('立柱地上長度低於圍籬')));
 
+ // User-reported overlap scenario: height=1.2m, panelBottom=0.45m, depth=0.3m, 2 rails.
+ const ovDesign={format:'sq-fence-design',version:1,name:'防重疊測試',nodes:[{x:0,z:0},{x:4,z:0}],edges:[
+  {...sCtx.ph.defaults,a:0,b:1,panelType:'wood',panelGap:3,height:1.2,panelBottom:.45,depth:.3,postLength:2,base:'direct',postDia:48.6,railDia:30,spacing:2,railCount:2,railLength:2}
+ ]};
+ const ovSvg=sCtx.ph.cadSVG(ovDesign,0,{front:true,plan:false,mesh:true,specifications:false});
+ const findText=(label)=>{const m=ovSvg.match(new RegExp('<text class="([^"]+)" x="([\\d.e+-]+)" y="([\\d.e+-]+)" text-anchor="([^"]+)">'+label+'</text>'));assert.ok(m,'missing text: '+label);return {cls:m[1],x:Number(m[2]),y:Number(m[3]),anchor:m[4]};};
+ const tTail=findText('尾管夾'),tClear=findText('離地 45 cm'),tPost=findText('立柱 Ø48.6 mm'),tHeight=findText('柵欄高 1.2 m');
+ assert.match(tClear.cls,/dimLabel/,'vertical dimension label has white halo stroke');
+ assert.match(tHeight.cls,/dimLabel/,'vertical dimension label has white halo stroke');
+ assert.ok(tTail.x<=tClear.x-40,'尾管夾 sits well left of 離地 45 cm dimension line');
+ assert.ok(tPost.x<=tHeight.x-40,'立柱 Ø48.6 mm sits well left of 柵欄高 1.2 m dimension line');
+ assert.ok(Math.abs(tTail.y-tPost.y)>=22,'left callout labels do not overlap vertically');
+
  console.log('PASS picket board bottom clearance (panelBottom) and rail height adjustment (railBottom/railTop) across materials, studio, CAD, survey & confirmation');
 }
