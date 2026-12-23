@@ -41,6 +41,13 @@
 - `studio.html`：圍籬模式下將「橫桿／門框形式」「邊長／外徑 mm」簡化為「橫桿」「邊長」（大門維持「管材大小 mm」）；啟用 `#gateFrameDiaPreset` 下拉選單（含 `25.4、31.8、34、38、42.7、48.6、60.5、76.3、89.1、101、114 mm` 及「其他／自訂」），選預設值隱藏 `#railDia`、選其他或載入自訂值才展開（`margin-top:6px`），零橫桿時同步停用。
 - 驗證：`node test.cjs`、`node drive-test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261223-123024-861.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過；隔離 Chrome CDP 實測並目視確認圍籬初始化 `railDia=30` 自動展開、切 `60.5 mm` 收合、選其他輸入 `50.8` 保留、切大門仍顯示「管材大小 mm」。
 
+### 2026-12-23 追加 4：同管徑與管形之立柱／橫桿束夾合併，維持門柱接圍籬計束夾
+
+- `fence-materials.js`：`bandSpec`／`parseBandKey`／`sortBandItems` 改以管徑與管形合併（新鍵 `band_<dia>[_sq]`、名稱 `束夾（Ø48.6 mm）`／`束夾（□89.1 mm）`），相容歸併舊分角色鍵 `band_post_*`／`band_rail_*` 與舊整體 `band` 鍵；保留 `postAuto`／`railAuto` 供明細核對。`endpoints` 納入全部非既有、非只裝網端點，確保零橫桿圍籬接大門也能 5 mm 共柱對齊。門柱束夾維持「與束夾圍籬相接或有門上補網才計」。
+- `studio.html`、`index.html`、`app.js`：`renderBandAccessoryRows` 改單一群組「束夾｜依管徑規格（同規格已合併）」並於規格旁加註 `（柱 X＋桿 Y）`；修改合併鍵增減時清除同規格舊 `band_post_*`／`band_rail_*` 避免重複疊加；快取升至 `?v=band-merge-1`。
+- `material-test.cjs`、`gate-top-fill-test.cjs`：更新合併鍵／名稱預期，補測 `Ø48.6`／`Ø60.5` 合併與舊分角色增減鍵相容歸併。
+- 驗證：`node --check fence-materials.js`、`node --check app.js`、`node test.cjs`、`node drive-test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261223-135318-839.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過；隔離 Chrome CDP 驗證 `#accessoryQuick` 顯示合併名稱、舊增減歸併與清零、復原與表格截圖目視確認。
+
 ## 2026-12-21 工作室橫桿數量卡與分規格束夾顯示
 
 - **改動範圍**：

@@ -166,12 +166,12 @@ $('restorePrevious').onclick=()=>{try{const saved=localStorage.getItem('sq-field
 $('designCancel').onclick=()=>{$('designDialog').close();pendingDesign=null;pendingResetFolder=false};
 $('designConfirm').onclick=()=>{if(!pendingDesign)return;try{const shouldReset=pendingResetFolder;backupAndReplace(pendingDesign);pendingDesign=null;pendingResetFolder=false;if(shouldReset)window.surveyDrive?.resetToDefaultFolder?.();$('designDialog').close();window.scrollTo({top:0,behavior:'smooth'});notice('已切換設計，原案件已備份在本機')}catch(e){notice('尚未切換：無法保存本機備份，請先匯出目前案件。')}};
 function sendPreview(){if(studioLoaded){const current=design(),signature=JSON.stringify(current);if(signature!==previewSignature){$('studio').contentWindow.postMessage({type:'sq-survey-design',design:current,selectedId:surveySegmentId},location.origin);previewSignature=signature}$('emptyScene').hidden=true}}
-function schedulePreview(){clearTimeout(previewTimer);previewTimer=setTimeout(()=>{if(!$('studio').getAttribute('src'))$('studio').src='studio.html?embed=1&v=picket-heights-1';else sendPreview()},250)}
+function schedulePreview(){clearTimeout(previewTimer);previewTimer=setTimeout(()=>{if(!$('studio').getAttribute('src'))$('studio').src='studio.html?embed=1&v=band-merge-1';else sendPreview()},250)}
 $('studio').onload=()=>{studioLoaded=true;previewSignature='';sendPreview()};
 function openStudio(discussion=false,overview=false){try{validate(data);const transfer=design();transfer.edges=transfer.edges.map(({note,excavator,...edge})=>edge);const token=window.surveyStudioBridge.save(localStorage,transfer);location.assign('studio.html?survey='+encodeURIComponent(token)+(discussion?'&discussion=1':'')+(overview?'&overview=1':''))}catch(e){notice('尚未帶入：'+e.message)}}
 $('projectMenu').addEventListener('click',e=>{if(e.target.closest('button'))$('projectMenu').open=false;});
 $('overview').onclick=()=>openStudio(false,true);$('openStudio').onclick=()=>openStudio();$('discussion').onclick=()=>openStudio(true);
-$('apply').onclick=()=>{try{validate(data);applied=structuredClone(design());appliedSource=JSON.stringify(data);if(!$('studio').getAttribute('src'))$('studio').src='studio.html?embed=1&v=picket-heights-1';else sendPreview();$('emptyScene').hidden=true;update();notice('已確認目前配置，示意圖仍會隨表單更新')}catch(e){notice(e.message)}};
+$('apply').onclick=()=>{try{validate(data);applied=structuredClone(design());appliedSource=JSON.stringify(data);if(!$('studio').getAttribute('src'))$('studio').src='studio.html?embed=1&v=band-merge-1';else sendPreview();$('emptyScene').hidden=true;update();notice('已確認目前配置，示意圖仍會隨表單更新')}catch(e){notice(e.message)}};
 $('surveySegment').onchange=()=>selectSurveySegment(data.segments.findIndex(segment=>segment.id===$('surveySegment').value));
 $('editSurveySegment').onclick=()=>showSegment(data.segments.findIndex(segment=>segment.id===surveySegmentId));
 window.addEventListener('message',event=>{

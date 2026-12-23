@@ -104,9 +104,9 @@ assert.equal(getPart(existingGateDesign,'tail'),getPart(noneDesign,'tail'));
  assert.equal(scPart('corner'),1,'90deg corner at gate top rail = 1 corner');
  assert.equal(scPart('through'),7,'3 mid (seg0) + 1 straight gate top + 3 mid (seg2) = 7 through');
  assert.equal(scPart('tail'),12,'3 end (seg0) + (2 fence + 1 gate lower) left + (2 fence + 1 gate lower) right + 3 end (seg2) = 12 tail');
- assert.equal(scAcc.bandItems.find(i=>i.key==='band_post_48p6').automatic,24,'4 fence posts x 6 bands (3m mesh height)');
- assert.equal(scAcc.bandItems.find(i=>i.key==='band_post_89p1').automatic,12,'2 shared gate posts x 6 bands (3m mesh height)');
- assert.equal(scAcc.bandItems.find(i=>i.key==='band_rail_30').automatic,28,'12 fence + 4 gate overhead (2 x ceil(1.5)) + 12 fence = 28 rail bands');
+ assert.equal(scAcc.bandItems.find(i=>i.key==='band_48p6').automatic,24,'4 fence posts x 6 bands (3m mesh height)');
+ assert.equal(scAcc.bandItems.find(i=>i.key==='band_89p1').automatic,12,'2 shared gate posts x 6 bands (3m mesh height)');
+ assert.equal(scAcc.bandItems.find(i=>i.key==='band_30').automatic,28,'12 fence + 4 gate overhead (2 x ceil(1.5)) + 12 fence = 28 rail bands');
  assert.equal(scAcc.bandSummary.total,64);
 }
 app.set(survey);

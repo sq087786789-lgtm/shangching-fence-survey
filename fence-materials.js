@@ -165,25 +165,25 @@ const names={through:'橫通管夾',tail:'尾管夾',ring:'環帽',link:'結合�
 const meshFixNames={wire:'白鐵線固定',band:'束夾固定',plate:'白鐵片固定'};
 const capKeys={rubber:'rubberCap',galvanized:'galvanizedCap',stainless:'stainlessCap',ring:'ring'};
 const capNames=Object.fromEntries(Object.entries(capKeys).map(([type,key])=>[type,names[key]]));
-const bandKeyPattern=/^band_(post|rail)_(u|\d+(?:p\d+)?)(?:_sq)?$/;
+const bandKeyPattern=/^band_(?:(?:post|rail)_)?(u|\d+(?:p\d+)?)(?:_sq)?$/;
 function isAdjustmentKey(key){return Object.hasOwn(names,key)||bandKeyPattern.test(key);}
-function bandSpec(role,dia,shape='round'){
- const validDia=Number.isFinite(dia)&&dia>0?Number(Number(dia).toFixed(2)):null;
- const sq=shape==='square';
+function bandSpec(diaOrRole,dia,shape='round'){
+ const hasRole=diaOrRole==='post'||diaOrRole==='rail';
+ const rawDia=hasRole?dia:diaOrRole,rawShape=hasRole?shape:(dia??'round');
+ const validDia=Number.isFinite(rawDia)&&rawDia>0?Number(Number(rawDia).toFixed(2)):null;
+ const sq=rawShape==='square';
  const diaKey=validDia==null?'u':String(validDia).replaceAll('.','p');
- const key='band_'+role+'_'+diaKey+(sq?'_sq':'');
+ const key='band_'+diaKey+(sq?'_sq':'');
  const spec=validDia==null?'待確認':(sq?'□':'Ø')+validDia+' mm';
- const roleLabel=role==='post'?'立柱':'橫桿';
- return {key,parentKey:'band',role,roleLabel,dia:validDia,shape:sq?'square':'round',spec,name:roleLabel+'束夾（'+spec+'）'};
+ return {key,parentKey:'band',dia:validDia,shape:sq?'square':'round',spec,name:'束夾（'+spec+'）'};
 }
 function parseBandKey(key){
  const m=bandKeyPattern.exec(key);if(!m)return null;
- const role=m[1],dia=m[2]==='u'?null:Number(m[2].replace('p','.')),shape=key.endsWith('_sq')?'square':'round';
- return bandSpec(role,dia,shape);
+ const dia=m[1]==='u'?null:Number(m[1].replace('p','.')),shape=key.endsWith('_sq')?'square':'round';
+ return bandSpec(dia,shape);
 }
 function sortBandItems(list){
  return list.slice().sort((a,b)=>{
-  if(a.role!==b.role)return a.role==='post'?-1:1;
   if(a.dia!==b.dia){if(a.dia==null)return 1;if(b.dia==null)return -1;return a.dia-b.dia;}
   if(a.shape!==b.shape)return a.shape==='round'?-1:1;
   return 0;
@@ -284,7 +284,7 @@ function railGroups(s,specs=s.edges){
 }
 function meshFittings(s,key,auto){
  const bandBuckets=new Map(),previewSpecs=new Map();
- const addBucket=(map,info,qty)=>{const cur=map.get(info.key);if(cur)cur.automatic+=qty;else map.set(info.key,{...info,automatic:qty});};
+ const addBucket=(map,info,qty,role)=>{const cur=map.get(info.key);if(cur){cur.automatic+=qty;if(role==='post')cur.postAuto+=qty;else if(role==='rail')cur.railAuto+=qty;}else map.set(info.key,{...info,automatic:qty,postAuto:role==='post'?qty:0,railAuto:role==='rail'?qty:0});};
  const postSpecs=new Map();
  for(const e of s.edges){
   if(e.existing||e.meshOnly&&e.style!=='gate')continue;
@@ -347,7 +347,7 @@ function meshFittings(s,key,auto){
     const railBands=topRails.length*Math.ceil(netSpan-1e-8);
     if(railBands>0){
      auto.band+=railBands;
-     addBucket(bandBuckets,bandSpec('rail',fill.ref.railDia??null,fill.ref.railShape??'round'),railBands);
+     addBucket(bandBuckets,bandSpec(fill.ref.railDia??null,fill.ref.railShape??'round'),railBands,'rail');
     }
    }
    continue;
@@ -369,7 +369,7 @@ function meshFittings(s,key,auto){
    const railBands=(e.railCount??2)*groups.reduce((sum,g)=>sum+g.qty*Math.ceil(g.span-1e-8),0);
    if(railBands>0){
     auto.band+=railBands;
-    addBucket(bandBuckets,bandSpec('rail',e.railDia??null,e.railShape??'round'),railBands);
+    addBucket(bandBuckets,bandSpec(e.railDia??null,e.railShape??'round'),railBands,'rail');
    }
   }
  }
@@ -380,7 +380,7 @@ function meshFittings(s,key,auto){
  }
  for(const p of bandPosts.values()){
   auto.band+=p.count;
-  addBucket(bandBuckets,bandSpec('post',p.dia,p.shape),p.count);
+  addBucket(bandBuckets,bandSpec(p.dia,p.shape),p.count,'post');
  }
  return {bandBuckets,previewSpecs};
 }
@@ -391,7 +391,7 @@ function accessoryCount(s){
   const fill=gateTopFillInfo(s,e),ys=gateTopFillRails(fill);
   if(ys.length)topFillEdges.push({e,fill,ys});
  }
- for(const e of [...edges,...topFillEdges.map(item=>item.e)])for(const i of [e.a,e.b]){const p=s.nodes[i];if(!endpoints.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<=.005+1e-9))endpoints.push(p)}
+ for(const e of s.edges)if(!e.existing&&!e.meshOnly)for(const i of [e.a,e.b]){const p=s.nodes[i];if(!endpoints.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<=.005+1e-9))endpoints.push(p)}
  const key=(p,e)=>{const q=endpoints.find(q=>Math.hypot(p.x-q.x,p.z-q.z)<=.005+1e-9)||p;return q.x.toFixed(4)+','+q.z.toFixed(4)+'@'+(e.wallHeight||0)};
  function add(p,q,e,j,extra={}){const k=key(p,e);if(!points.has(k))points.set(k,{p,arms:[]});const L=Math.hypot(q.x-p.x,q.z-p.z);if(L<1e-9)return;points.get(k).arms.push({x:(q.x-p.x)/L,z:(q.z-p.z)/L,e,j,...extra})}
  edges.forEach((e,j)=>{const a=s.nodes[e.a],b=s.nodes[e.b],{count:n,ratio}=bayPlan(e,length(e,s));add(a,b,e,j);add(b,a,e,j);for(let i=1;i<n;i++){const p={x:a.x+(b.x-a.x)*ratio(i),z:a.z+(b.z-a.z)*ratio(i)};add(p,a,e,j);add(p,b,e,j)}for(const p of [a,b]){const k=key(p,e);if(!adj.has(k))adj.set(k,[]);adj.get(k).push(j)}});
@@ -413,14 +413,17 @@ function accessoryCount(s){
  });
  const {bandBuckets,previewSpecs}=meshFittings(s,key,auto);
  const adjustment=s.accessoryAdjustments||{};
- const mergedBands=new Map(bandBuckets);
+ const mergedBands=new Map(bandBuckets),specAdjust=new Map(),specLegacyKeys=new Map();
  for(const [k,v] of Object.entries(adjustment)){
   if(!bandKeyPattern.test(k)||!v)continue;
-  if(!mergedBands.has(k)){const parsed=parseBandKey(k);if(parsed)mergedBands.set(k,{...parsed,automatic:0});}
+  const parsed=parseBandKey(k);if(!parsed)continue;
+  specAdjust.set(parsed.key,(specAdjust.get(parsed.key)||0)+v);
+  if(k!==parsed.key){if(!specLegacyKeys.has(parsed.key))specLegacyKeys.set(parsed.key,[]);specLegacyKeys.get(parsed.key).push(k);}
+  if(!mergedBands.has(parsed.key))mergedBands.set(parsed.key,{...parsed,automatic:0,postAuto:0,railAuto:0});
  }
  const bandItems=sortBandItems([...mergedBands.values()]).map(info=>{
-  const adj=adjustment[info.key]||0;
-  return {...info,unit:'個',adjustment:adj,total:Math.max(0,info.automatic+adj)};
+  const adj=specAdjust.get(info.key)||0;
+  return {...info,unit:'個',adjustment:adj,legacyKeys:specLegacyKeys.get(info.key)||[],total:Math.max(0,info.automatic+adj)};
  });
  const legacyBandAdj=adjustment.band||0;
  const specBandAdj=bandItems.reduce((n,i)=>n+i.adjustment,0);
@@ -432,23 +435,21 @@ function accessoryCount(s){
  const bandTableItems=bandItems.length
   ?bandItems
   :previewSpecs.size
-   ?sortBandItems([...previewSpecs.values()]).map(info=>({...info,unit:'個',automatic:0,adjustment:0,total:0}))
-   :[bandSpec('post',null),bandSpec('rail',null)].map(info=>({...info,unit:'個',automatic:0,adjustment:0,total:0}));
+   ?sortBandItems([...previewSpecs.values()]).map(info=>({...info,unit:'個',automatic:0,postAuto:0,railAuto:0,adjustment:0,legacyKeys:[],total:0}))
+   :[bandSpec(null)].map(info=>({...info,unit:'個',automatic:0,postAuto:0,railAuto:0,adjustment:0,legacyKeys:[],total:0}));
  const displayItems=items.flatMap(item=>{
   if(item.key!=='band')return [item];
   if(!bandItems.length)return [item];
   return [...bandItems,...(legacyBandAdj!==0?[{key:'band',parentKey:'band',name:'束夾（未分規格增減）',unit:'個',automatic:0,adjustment:legacyBandAdj,total:legacyBandAdj,legacyBand:true}]:[])];
  });
  const bandSummary={
-  postAuto:bandItems.filter(i=>i.role==='post').reduce((n,i)=>n+i.automatic,0),
-  railAuto:bandItems.filter(i=>i.role==='rail').reduce((n,i)=>n+i.automatic,0),
-  postTotal:bandItems.filter(i=>i.role==='post').reduce((n,i)=>n+i.total,0),
-  railTotal:bandItems.filter(i=>i.role==='rail').reduce((n,i)=>n+i.total,0),
+  postAuto:bandItems.reduce((n,i)=>n+(i.postAuto||0),0),
+  railAuto:bandItems.reduce((n,i)=>n+(i.railAuto||0),0),
   legacyAdjustment:legacyBandAdj,
   automatic:auto.band,
   total:items.find(i=>i.key==='band').total
  };
- return{railCount:edges[0]?.railCount??0,topFix:edges.length?(edges.every(ringTop)?'環帽':edges.every(e=>!ringTop(e))?'橫通管夾':'逐段設定'):'不適用',stockLength:edges.length&&edges.every(e=>stock(e)===stock(edges[0]))?stock(edges[0]):null,geometry:{posts:points.size,middle,ends,corners,junctionArms,straightRuns:runs},rules:'橫桿依各段跨數×排數計支（含門上方補圍籬），管長只供採購參考；中間柱每排1個橫通，起迄每排1個尾管夾，轉角每排1組取代管夾。環帽每柱1個，選環帽的直線頂排每6米估1片結合片，舊環帽設定仍按接頭。束夾依立柱與橫桿管徑規格分開估算：立柱束夾依菱形網高每米2個（1.5 m 為 3 個、3 m 為 6 個）、橫桿每2米2個，逐件進位，含門上方補圍籬。門本體配件另計；只裝網及既有段不自動帶入新配件。',items,displayItems,bandItems,bandTableItems,bandSummary};
+ return{railCount:edges[0]?.railCount??0,topFix:edges.length?(edges.every(ringTop)?'環帽':edges.every(e=>!ringTop(e))?'橫通管夾':'逐段設定'):'不適用',stockLength:edges.length&&edges.every(e=>stock(e)===stock(edges[0]))?stock(edges[0]):null,geometry:{posts:points.size,middle,ends,corners,junctionArms,straightRuns:runs},rules:'橫桿依各段跨數×排數計支（含門上方補圍籬），管長只供採購參考；中間柱每排1個橫通，起迄每排1個尾管夾，轉角每排1組取代管夾。環帽每柱1個，選環帽的直線頂排每6米估1片結合片，舊環帽設定仍按接頭。束夾依管徑與管形規格統計（相同規格之立柱與橫桿束夾合併）：立柱依菱形網高每米2個（1.5 m 為 3 個、3 m 為 6 個）、橫桿每2米2個，逐件進位，含門上方補圍籬；門柱僅於連接束夾圍籬或門上補網時估算，門本體配件另計；只裝網及既有段不自動帶入新配件。',items,displayItems,bandItems,bandTableItems,bandSummary};
 }
 function gateTopFillRails(fill){
  if(!fill)return [];
