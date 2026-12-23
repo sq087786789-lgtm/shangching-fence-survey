@@ -48,6 +48,13 @@
 - `material-test.cjs`、`gate-top-fill-test.cjs`：更新合併鍵／名稱預期，補測 `Ø48.6`／`Ø60.5` 合併與舊分角色增減鍵相容歸併。
 - 驗證：`node --check fence-materials.js`、`node --check app.js`、`node test.cjs`、`node drive-test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261223-135318-839.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過；隔離 Chrome CDP 驗證 `#accessoryQuick` 顯示合併名稱、舊增減歸併與清零、復原與表格截圖目視確認。
 
+### 2026-12-23 追加 5：塑木板雙色選擇（原木棕／類灰色／雙色穿插）與分色訂料試算
+
+- `fence-materials.js`：新增並匯出 `woodColorMode`、`woodPattern`、`woodSlatColor`、`woodColorLabel`、`woodBayColorCounts`；支援 `panelColor`（`brown` 原木棕預設／`gray` 類灰色／`alternate` 雙色穿插）與 `panelPattern`（`1:1`／`2:1`／`1:2`／`2:2`）。`boardRun` 統計每跨各色片數；`boardOrder` 於任一塑木段含類灰色時分色獨立執行 `planWood`（不混色裁切），回傳 `woodByColor` 並清楚列出各色成品與 364 cm 原板數；純預設原木棕維持原輸出格式不變。
+- `studio.html`、`reference-drawing.js`、`app.js`、`confirmation.js`、`index.html`：工作室與勘查表僅在選取塑木板時顯示顏色下拉，選「雙色穿插」才顯示穿插比例；3D `drawBoards` 逐片著色 `#ae744c`／`#7c8691`（含厚度面與抬高底面）；CAD 正面圖改以 `#efe2d4`／`#c7d0da` 週期 `<pattern>` 並標示 `data-board-color`（保留既有 `data-board-bottom` 屬性順序）；規格表／CSV／確認單線稿分組補入 `柵欄顏色`；快取升至 `?v=wood-colors-1`。
+- `test.cjs`：補測顏色輔助函式、穿插計數、驗證邊界、不混色獨立原板排裁、預設原木棕格式相容、3D 雙色渲染、CSV／規格卡、CAD SVG 與確認單分組。
+- 驗證：`node --check`（4 核心檔）、`node test.cjs`、`node drive-test.cjs`、`git -c core.whitespace=cr-at-eol diff --check`、`Run-LocalChecks.cmd`（`FenceSurvey-20261223-145314-766.json`）全通過；隔離 Chrome CDP 驗證並目視確認 3D 雙色交錯與 CAD 雙色正面圖、`2:1` 切換、勘查表分色試算與手機 `390×844` 無水平溢位。
+
 ## 2026-12-21 工作室橫桿數量卡與分規格束夾顯示
 
 - **改動範圍**：

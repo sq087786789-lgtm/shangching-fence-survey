@@ -827,3 +827,142 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
 
  console.log('PASS picket board bottom clearance (panelBottom) and rail height adjustment (railBottom/railTop) across materials, studio, CAD, survey & confirmation');
 }
+
+// Wood-plastic board colors (brown, gray, alternate) and per-color stock ordering.
+{
+ const mats=require('./fence-materials.js'),conf=require('./confirmation.js');
+ const baseWood={style:'clamp',panelType:'wood',panelGap:3,wallHeight:0,height:1.5,postLength:2.2,depth:.5,base:'direct',postDia:48.6,railDia:30,spacing:2,railCount:2,railLength:2};
+
+ // Helper behavior & labels.
+ assert.equal(mats.woodColorMode(baseWood),'brown');
+ assert.equal(mats.woodColorLabel(baseWood),'');
+ assert.equal(mats.panelInfo(baseWood).label,'塑木板（寬 7.2 cm、厚 1.1 cm）／間隙 3 cm');
+ assert.equal(mats.woodColorMode({...baseWood,panelType:'wave',panelColor:'gray'}),'');
+ assert.deepEqual([0,1,2,3].map(i=>mats.woodSlatColor({...baseWood,panelColor:'brown'},i)),['brown','brown','brown','brown']);
+ assert.deepEqual([0,1,2,3].map(i=>mats.woodSlatColor({...baseWood,panelColor:'gray'},i)),['gray','gray','gray','gray']);
+ assert.deepEqual([0,1,2,3,4,5].map(i=>mats.woodSlatColor({...baseWood,panelColor:'alternate',panelPattern:'1:1'},i)),['brown','gray','brown','gray','brown','gray']);
+ assert.deepEqual([0,1,2,3,4,5].map(i=>mats.woodSlatColor({...baseWood,panelColor:'alternate',panelPattern:'2:1'},i)),['brown','brown','gray','brown','brown','gray']);
+ assert.deepEqual([0,1,2,3,4,5].map(i=>mats.woodSlatColor({...baseWood,panelColor:'alternate',panelPattern:'1:2'},i)),['brown','gray','gray','brown','gray','gray']);
+ assert.deepEqual([0,1,2,3,4,5].map(i=>mats.woodSlatColor({...baseWood,panelColor:'alternate',panelPattern:'2:2'},i)),['brown','brown','gray','gray','brown','brown']);
+ assert.deepEqual(mats.woodBayColorCounts({...baseWood,panelColor:'alternate',panelPattern:'1:1'},19),{brown:10,gray:9});
+ assert.deepEqual(mats.woodBayColorCounts({...baseWood,panelColor:'alternate',panelPattern:'2:1'},19),{brown:13,gray:6});
+ assert.deepEqual(mats.woodBayColorCounts({...baseWood,panelColor:'alternate',panelPattern:'1:2'},19),{brown:7,gray:12});
+ assert.deepEqual(mats.woodBayColorCounts({...baseWood,panelColor:'alternate',panelPattern:'2:2'},19),{brown:10,gray:9});
+ assert.equal(mats.woodColorLabel({...baseWood,panelColor:'gray'}),'類灰色');
+ assert.equal(mats.woodColorLabel({...baseWood,panelColor:'alternate',panelPattern:'2:1'}),'雙色穿插（2 棕 1 灰）');
+ assert.match(mats.panelInfo({...baseWood,panelColor:'gray'}).label,/／類灰色／/);
+ assert.match(mats.panelInfo({...baseWood,panelColor:'alternate',panelPattern:'1:1'}).label,/／雙色穿插（1 棕 1 灰）／/);
+
+ // Validation rejects invalid color or pattern.
+ for(const ok of [{panelColor:'brown'},{panelColor:'gray'},{panelColor:'alternate',panelPattern:'1:1'},{panelColor:'alternate',panelPattern:'2:2'},{panelColor:'',panelPattern:''}])mats.validateSection({...baseWood,...ok});
+ for(const bad of [{panelColor:'blue'},{panelColor:123},{panelPattern:'3:1'},{panelPattern:'__proto__'}])assert.throws(()=>mats.validateSection({...baseWood,...bad}));
+
+ // Default brown boardOrder keeps exact legacy structure (woodByColor: null, no color prefix).
+ const sv=a.blankDesign();Object.assign(sv.segments[0],{length:4,height:1.5,spacing:2,postDia:48.6,panelType:'wood',panelGap:3});
+ a.set(sv);
+ const ordBrown=a.estimate().boardOrder;
+ assert.equal(ordBrown.woodByColor,null);
+ assert.equal(ordBrown.totals[0],'塑木板成品 38 片，364 cm 原板預計訂 19 片');
+
+ // Alternate 1:1 across 2 bays x 19 slats -> brown 20 (10 stock), gray 18 (9 stock).
+ sv.segments[0].panelColor='alternate';sv.segments[0].panelPattern='1:1';
+ const ordAlt=a.estimate().boardOrder;
+ assert.equal(ordAlt.woodPieces,38);
+ assert.equal(ordAlt.woodByColor.brown.pieces,20);
+ assert.equal(ordAlt.woodByColor.gray.pieces,18);
+ assert.equal(ordAlt.woodByColor.brown.stock,10);
+ assert.equal(ordAlt.woodByColor.gray.stock,9);
+ assert.equal(ordAlt.stock,19);
+ assert.match(ordAlt.runs[0].text,/原木棕 20 片、類灰色 18 片/);
+ assert.match(ordAlt.totals[0],/原木棕 20 片、類灰色 18 片.*原木棕 10 片、類灰色 9 片/);
+ assert.match(ordAlt.details.join('\n'),/不混色裁切/);
+
+ // Crucial non-mixing check: 1 brown + 1 gray at height 1.5 m require 2 separate 364 cm stock boards (never 1 shared board).
+ const svSplit=a.blankDesign();
+ svSplit.segments=[
+  {...svSplit.segments[0],id:'b1',length:2,height:1.5,spacing:2,postDia:48.6,panelType:'wood',panelGap:3,panelColor:'brown'},
+  {...svSplit.segments[0],id:'g1',length:2,height:1.5,spacing:2,postDia:48.6,panelType:'wood',panelGap:3,panelColor:'gray'}
+ ];
+ // Make each bay 19 slats -> odd counts: brown 19 (10 stock), gray 19 (10 stock) => 20 stock total, NOT 19!
+ a.set(svSplit);
+ const ordSplit=a.estimate().boardOrder;
+ assert.equal(ordSplit.woodByColor.brown.pieces,19);
+ assert.equal(ordSplit.woodByColor.gray.pieces,19);
+ assert.equal(ordSplit.woodByColor.brown.stock,10);
+ assert.equal(ordSplit.woodByColor.gray.stock,10);
+ assert.equal(ordSplit.stock,20,'separate colors must never share the same 364 cm stock board');
+
+ // Pure gray mode and overlength warning.
+ sv.segments[0].panelColor='gray';delete sv.segments[0].panelPattern;
+ a.set(sv);
+ const ordGray=a.estimate().boardOrder;
+ assert.equal(ordGray.woodByColor.brown.pieces,0);
+ assert.equal(ordGray.woodByColor.gray.pieces,38);
+ assert.equal(ordGray.stock,19);
+ assert.match(ordGray.totals[0],/類灰色 38 片.*類灰色 19 片/);
+ assert.match(ordGray.runs[0].text,/（類灰色）/);
+ sv.segments[0].height=3.65;
+ const ordGrayOver=a.estimate().boardOrder;
+ assert.equal(ordGrayOver.stock,0);
+ assert.match(ordGrayOver.warnings[0],/類灰色 高 365 cm/);
+
+ // Survey UI controls & JSON round-trip.
+ sv.segments[0].height=1.5;sv.segments[0].panelColor='alternate';sv.segments[0].panelPattern='2:1';
+ a.set(sv);
+ const specHtml=vm.runInContext('segmentSpecs(data.segments[0])',context);
+ assert.match(specHtml,/data-key="panelColor"/);
+ assert.match(specHtml,/data-key="panelPattern"/);
+ const rt=a.validate(a.migrate(JSON.parse(JSON.stringify(sv))));
+ assert.equal(rt.segments[0].panelColor,'alternate');
+ assert.equal(rt.segments[0].panelPattern,'2:1');
+
+ // Studio drawBoards alternating fills, spec/CSV column, CAD SVG data-board-color & pattern.
+ const stHtml=fs.readFileSync(require('path').join(__dirname,'studio.html'),'utf8');
+ const stScript=stHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const drawPolys=[],drawLines=[];
+ const sCtx={window:{},globalThis:null,sqFenceMaterials:mats,URLSearchParams,location:{search:''},Math,Set,Map,Number,String,Object,Array,JSON,RegExp,Error,Infinity,NaN,isFinite,console,
+  view:'three',scale:80,colors:{galv:'#98a6b8',zinc:'#acb6c4',steel:'#c0cbd7',green:'#26734d',black:'#35414f',existing:'#cbd5e1'},
+  mix:(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:(a.y||0)+((b.y||0)-(a.y||0))*t,z:a.z+(b.z-a.z)*t}),lift:(p,y)=>({...p,y}),
+  shadeColor:c=>c,polygon:(ps,fill)=>drawPolys.push({ps,fill}),line:(a,b,color)=>drawLines.push({a,b,color})};
+ sCtx.globalThis=sCtx;sCtx.window.createFenceReference=require('./reference-drawing.js');
+ vm.createContext(sCtx);
+ vm.runInContext(
+  stScript.slice(stScript.indexOf('const accessoryNames='),stScript.indexOf('function renderBandAccessoryRows('))+
+  stScript.slice(stScript.indexOf('const defaults='),stScript.indexOf('const key='))+
+  stScript.slice(stScript.indexOf('function validate('),stScript.indexOf('try{const s=localStorage'))+
+  stScript.match(/function length\([^\n]+/)[0]+'\n'+
+  stScript.slice(stScript.indexOf('function drawBoards('),stScript.indexOf('function panel('))+
+  stScript.slice(stScript.indexOf('const meshNames='),stScript.indexOf('const {cadSVG'))+
+  ';const {cadSVG}=window.createFenceReference({length,outputEnabled,spanCount,railLevels,customerReport,accessoryCount});globalThis.wc={defaults,validate,drawBoards,customerReport,csv,cadSVG};',
+  sCtx
+ );
+ const wDesign={format:'sq-fence-design',version:1,name:'雙色塑木',nodes:[{x:0,z:0},{x:4,z:0},{x:8,z:0}],edges:[
+  {...sCtx.wc.defaults,...baseWood,a:0,b:1,panelColor:'alternate',panelPattern:'1:1'},
+  {...sCtx.wc.defaults,...baseWood,a:1,b:2,panelColor:'gray'}
+ ]};
+ sCtx.wc.validate(wDesign);
+ sCtx.wc.drawBoards({x:0,z:0},{x:2,z:0},wDesign.edges[0],0);
+ const fills=new Set(drawPolys.map(p=>p.fill));
+ assert.ok(fills.has('#ae744c')&&fills.has('#7c8691'),'alternate 3D drawBoards uses both brown and gray');
+ const wRep=sCtx.wc.customerReport(wDesign);
+ assert.ok(wRep.displayRows[0].some(r=>r.key==='panelColor'&&r.value==='雙色穿插（1 棕 1 灰）'));
+ assert.ok(wRep.displayRows[1].some(r=>r.key==='panelColor'&&r.value==='類灰色'));
+ assert.match(sCtx.wc.csv(wDesign),/柵欄顏色/);
+ const altSvg=sCtx.wc.cadSVG(wDesign,0,{front:true,plan:false,mesh:true});
+ assert.match(altSvg,/data-board="wood" data-board-bottom="0" data-board-color="alternate"/);
+ assert.match(altSvg,/#efe2d4/);assert.match(altSvg,/#c7d0da/);
+ assert.match(altSvg,/雙色穿插（1 棕 1 灰）/);
+ const graySvg=sCtx.wc.cadSVG(wDesign,1,{front:true,plan:false,mesh:true});
+ assert.match(graySvg,/data-board="wood" data-board-bottom="0" data-board-color="gray"/);
+ assert.match(graySvg,/#cfd6de/);
+
+ // Confirmation drawing grouping separates different wood colors and patterns.
+ const dGroup={...wDesign,edges:[{...wDesign.edges[0]},{...wDesign.edges[0],a:1,b:2,panelColor:'gray'}]};
+ assert.equal(conf.drawings(dGroup,true).length,2,'different wood colors produce separate CAD drawings');
+ dGroup.edges[1].panelColor='alternate';dGroup.edges[1].panelPattern='2:1';
+ assert.equal(conf.drawings(dGroup,true).length,2,'different wood patterns produce separate CAD drawings');
+ dGroup.edges[1].panelPattern='1:1';
+ assert.equal(conf.drawings(dGroup,true).length,1,'matching wood color & pattern merge');
+
+ console.log('PASS wood-plastic board colors (brown, gray, alternate) & per-color stock ordering');
+}

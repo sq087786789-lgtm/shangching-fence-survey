@@ -58,7 +58,7 @@ function gateTopFillInfo(s,e){
  return {mode:'auto',bottom:e.height,top:ref.height,fillHeight:Number((ref.height-e.height).toFixed(3)),ref};
 }
 function specGroups(s,e,entries){
- const groups=[{title:e.style==='gate'?'門片':e.panelType?'柵欄圍籬':'菱形網',keys:['panelType','panelSize','panelGap','panelBottom','panelPieces','style','length','gateWidth','height','gateHeight','gateTopFill','mesh','wire','meshMat','meshColor']},{title:e.style==='gate'?'門柱':e.meshOnly?'既有立柱':'立柱',keys:['gatePostKind','postDia','gatePostDia','thickness','gatePostThickness','postLength','gatePostLength','spacing','postAbove','depth','postCap']},{title:e.style==='gate'?'門框':'橫桿',keys:['gateFrameKind','railMaterial','railShape','railDia','railThickness','gateFinish','gateFinishColor','railCount','railHeights','railLength','topFix']},{title:'工法',keys:['wallHeight','wallWidth','base','meshFix','gateFoundationNote','baseSize','material']}],items=entries.filter(item=>item.key!=='railPieces').map(item=>({...item}));
+ const groups=[{title:e.style==='gate'?'門片':e.panelType?'柵欄圍籬':'菱形網',keys:['panelType','panelColor','panelSize','panelGap','panelBottom','panelPieces','style','length','gateWidth','height','gateHeight','gateTopFill','mesh','wire','meshMat','meshColor']},{title:e.style==='gate'?'門柱':e.meshOnly?'既有立柱':'立柱',keys:['gatePostKind','postDia','gatePostDia','thickness','gatePostThickness','postLength','gatePostLength','spacing','postAbove','depth','postCap']},{title:e.style==='gate'?'門框':'橫桿',keys:['gateFrameKind','railMaterial','railShape','railDia','railThickness','gateFinish','gateFinishColor','railCount','railHeights','railLength','topFix']},{title:'工法',keys:['wallHeight','wallWidth','base','meshFix','gateFoundationNote','baseSize','material']}],items=entries.filter(item=>item.key!=='railPieces').map(item=>({...item}));
  const pipeLength=items.find(item=>['postLength','gatePostLength'].includes(item.key));if(pipeLength&&outputEnabled(s,'depth')){const depth=e.base==='plate'?0:e.depth;items.push({key:'postAbove',label:e.wallHeight?'牆頂上':'土面上',value:Number((e.postLength-depth).toFixed(3))+' m'});const buried=items.find(item=>item.key==='depth');if(buried){buried.label=e.wallHeight?'埋入':'入土';buried.value=Number((depth*100).toFixed(1))+' cm';}else if(e.base==='plate')items.push({key:'depth',label:e.wallHeight?'埋入':'入土',value:'0 cm'});}
  const known=new Set(groups.flatMap(g=>g.keys));for(const item of items){item.label={postLength:'管長',gatePostLength:'管長',spacing:'間距'}[item.key]||item.label;if(!known.has(item.key))groups[3].keys.push(item.key);}
  for(const g of groups)g.items=g.keys.flatMap(key=>items.filter(item=>item.key===key));return groups.filter(g=>g.items.length);
@@ -75,7 +75,7 @@ function cadSpecCards(s,e,entries,start,showLegend=true){
    svg+=`<g data-spec-group="${cadEscape(g.title)}"><rect x="${x}" y="${y}" width="${cardW}" height="${h}" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>`+text(x+12,y+22,g.title,'specCardTitle')+`<line x1="${x+10}" y1="${y+30}" x2="${x+cardW-10}" y2="${y+30}" stroke="#f59e0b"/>`;
    let top=y+47;
    for(const item of g.items){
-    const label={wallHeight:'既有牆高',wallWidth:'既有牆寬',postLength:'管長',gatePostLength:'管長',spacing:'間距',railMaterial:'橫桿材',railShape:'形式',railDia:'管徑',railThickness:'厚度',railCount:'排數',railHeights:'橫桿高度',panelBottom:'板底離地',topFix:'上橫桿',meshMat:'網材',meshColor:'顏色',meshFix:'網固定',postCap:'管帽',postDia:'柱徑',thickness:'柱厚',gatePostKind:'門柱材',gatePostDia:'柱徑',gatePostThickness:'柱厚',gateFrameKind:'門框材',gateWidth:'淨開口',gateTopFill:'門上補',gateFinish:'塗層',gateFinishColor:'色號',material:'管材處理',base:'固定方式',baseSize:'底板尺寸',gateFoundationNote:'基礎備註'}[item.key]||item.label;
+    const label={wallHeight:'既有牆高',wallWidth:'既有牆寬',postLength:'管長',gatePostLength:'管長',spacing:'間距',railMaterial:'橫桿材',railShape:'形式',railDia:'管徑',railThickness:'厚度',railCount:'排數',railHeights:'橫桿高度',panelColor:'顏色',panelBottom:'板底離地',topFix:'上橫桿',meshMat:'網材',meshColor:'顏色',meshFix:'網固定',postCap:'管帽',postDia:'柱徑',thickness:'柱厚',gatePostKind:'門柱材',gatePostDia:'柱徑',gatePostThickness:'柱厚',gateFrameKind:'門框材',gateWidth:'淨開口',gateTopFill:'門上補',gateFinish:'塗層',gateFinishColor:'色號',material:'管材處理',base:'固定方式',baseSize:'底板尺寸',gateFoundationNote:'基礎備註'}[item.key]||item.label;
     const lines=wrap(item.value),valueClass=['height','gateHeight','gateTopFill'].includes(item.key)?'specCardHeight':['postAbove','depth','postCap'].includes(item.key)?'specCardBurial':'specCardValue';
     svg+=`<g data-spec-field="${cadEscape(item.key)}">`+text(x+12,top,label,'specCardLabel');
     for(const [line,value]of lines.entries())svg+=text(x+labelW,top+line*19,value,valueClass);
@@ -132,14 +132,27 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
   else {
    if(board){
     const boardTopY=ground-pTop*scale,boardBottomCm=materials.toCm(pBottom);
+    const colorMode=e.panelType==='wood'?(materials.woodColorMode?.(e)||'brown'):'';
     if(options.mesh){
      const {width,pitch}=materials.boardLayout(e,widthAt(0));
      const rib=e.panelType==='wave'?`<path d="M${width*scale/3} 0v${h} M${width*scale*2/3} 0v${h}" stroke="#8994a1" stroke-width=".45"/>`:'';
-     parts.push(`<defs><pattern id="slat${index}" width="${pitch*scale}" height="${h}" patternUnits="userSpaceOnUse"><rect width="${width*scale}" height="${h}" fill="#edf0f3" stroke="#334155" stroke-width=".7"/>${rib}</pattern></defs>`);
-     for(let i=0;i<n;i++){const {start,count}=materials.boardLayout(e,widthAt(i));if(count)parts.push(`<g transform="translate(${x+(pos(i)+start)*scale} ${boardTopY})"><rect data-board="${e.panelType}" data-board-bottom="${boardBottomCm}" width="${((count-1)*pitch+width)*scale}" height="${h}" fill="url(#slat${index})"/></g>`);}
+     if(e.panelType==='wood'&&colorMode==='alternate'){
+      const pat=materials.woodPattern?.(e)||'1:1',[bCount,gCount]=pat.split(':').map(Number),cycle=bCount+gCount;
+      let slats='';
+      for(let k=0;k<cycle;k++){
+       const fill=k<bCount?'#efe2d4':'#c7d0da';
+       slats+=`<rect x="${k*pitch*scale}" width="${width*scale}" height="${h}" fill="${fill}" stroke="#334155" stroke-width=".7"/>`;
+      }
+      parts.push(`<defs><pattern id="slat${index}" width="${cycle*pitch*scale}" height="${h}" patternUnits="userSpaceOnUse">${slats}</pattern></defs>`);
+     }else{
+      const fill=e.panelType==='wood'&&colorMode==='gray'?'#cfd6de':'#edf0f3';
+      parts.push(`<defs><pattern id="slat${index}" width="${pitch*scale}" height="${h}" patternUnits="userSpaceOnUse"><rect width="${width*scale}" height="${h}" fill="${fill}" stroke="#334155" stroke-width=".7"/>${rib}</pattern></defs>`);
+     }
+     const colorAttr=colorMode?` data-board-color="${colorMode}"`:'';
+     for(let i=0;i<n;i++){const {start,count}=materials.boardLayout(e,widthAt(i));if(count)parts.push(`<g transform="translate(${x+(pos(i)+start)*scale} ${boardTopY})"><rect data-board="${e.panelType}" data-board-bottom="${boardBottomCm}"${colorAttr} width="${((count-1)*pitch+width)*scale}" height="${h}" fill="url(#slat${index})"/></g>`);}
     }
     const rSummary=materials.railHeightSummary(e);
-    const caption=[outputEnabled(s,'panelType')?board.name:'',dims&&outputEnabled(s,'panelSize')?board.size:'',dims&&outputEnabled(s,'panelGap')?'間隙 '+board.gap+' cm':'',dims&&pBottom>0&&outputEnabled(s,'panelBottom')?'離地 '+boardBottomCm+' cm':'',dims&&rSummary&&outputEnabled(s,'railHeights')?'橫桿 '+rSummary:''].filter(Boolean);
+    const caption=[outputEnabled(s,'panelType')?board.name:'',board.colorLabel&&outputEnabled(s,'panelColor')?board.colorLabel:'',dims&&outputEnabled(s,'panelSize')?board.size:'',dims&&outputEnabled(s,'panelGap')?'間隙 '+board.gap+' cm':'',dims&&pBottom>0&&outputEnabled(s,'panelBottom')?'離地 '+boardBottomCm+' cm':'',dims&&rSummary&&outputEnabled(s,'railHeights')?'橫桿 '+rSummary:''].filter(Boolean);
     parts.push(txt(115,top+27,caption.join('｜'),'dimension'));
    }else addMesh(x+r/2,x+frontL*scale-r/2,ground,ground-e.height*scale);for(const level of rLevels){const ry=ground-level*scale,rr=e.railDia/1000*scale;parts.push(`<rect class="outline" data-rail-level="${materials.toCm(level)}" x="${x+r/2}" y="${ry-rr/2}" width="${frontL*scale-r}" height="${rr}"/>`);}}
   if(e.style!=='gate'&&!meshOnly&&!e.existing){

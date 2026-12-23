@@ -3,11 +3,33 @@
 'use strict';
 // Width, thickness and clear gap are in cm. Wall height and width are stored in metres.
 const boards={wave:{name:'烤漆浪板',width:11.5},wood:{name:'塑木板',width:7.2,thickness:1.1,stockCm:364}};
+const woodPatterns={'1:1':[1,1],'2:1':[2,1],'1:2':[1,2],'2:2':[2,2]};
+function woodColorMode(e){return e?.panelType==='wood'?(e.panelColor||'brown'):'';}
+function woodPattern(e){return e?.panelType==='wood'&&e.panelColor==='alternate'?(e.panelPattern||'1:1'):'1:1';}
+function woodSlatColor(e,i){
+ const mode=woodColorMode(e);
+ if(mode==='gray')return 'gray';
+ if(mode==='alternate'){const [b,g]=woodPatterns[woodPattern(e)];return (i%(b+g))<b?'brown':'gray';}
+ return 'brown';
+}
+function woodColorLabel(e){
+ const mode=woodColorMode(e);
+ if(mode==='gray')return '類灰色';
+ if(mode==='alternate'){const [b,g]=woodPatterns[woodPattern(e)];return '雙色穿插（'+b+' 棕 '+g+' 灰）';}
+ return '';
+}
+function woodBayColorCounts(e,count){
+ let brown=0,gray=0;
+ for(let i=0;i<count;i++){if(woodSlatColor(e,i)==='gray')gray++;else brown++;}
+ return {brown,gray};
+}
 function validateSection(e){
  if((e.spanMode===undefined)!==(e.cutProfile===undefined))throw Error('缺少柱距模式或管夾規格');
  if(e.spanMode!==undefined&&!['tail','equal','ends'].includes(e.spanMode))throw Error('柱距排列設定不正確');
  if(e.cutProfile!==undefined&&(typeof e.cutProfile!=='string'||!Object.hasOwn(cutProfiles,e.cutProfile)))throw Error('未知的管夾規格');
  if(e.panelType!==undefined&&e.panelType!==''&&(typeof e.panelType!=='string'||!Object.hasOwn(boards,e.panelType)))throw Error('柵欄板材不正確');
+ if(e.panelColor!==undefined&&e.panelColor!==''&&(typeof e.panelColor!=='string'||!['brown','gray','alternate'].includes(e.panelColor)))throw Error('塑木板顏色選項不正確');
+ if(e.panelPattern!==undefined&&e.panelPattern!==''&&(typeof e.panelPattern!=='string'||!Object.hasOwn(woodPatterns,e.panelPattern)))throw Error('塑木板穿插方式不正確');
  const gate=e.style?e.style==='gate':e.type==='gate';
  if(gate&&e.wallHeight)throw Error('既有牆高只適用於圍籬');
  if(e.panelType&&(e.meshOnly||gate))throw Error('柵欄只適用於圍籬');
@@ -55,8 +77,9 @@ function railHeightSummary(e){
 function panelInfo(e){
  if(!e.panelType)return null;
  const board=boards[e.panelType],gap=e.panelGap??3,bottomCm=toCm(panelBottomOf(e));
+ const color=woodColorMode(e),pattern=color==='alternate'?woodPattern(e):'',colorLabel=woodColorLabel(e);
  const size='寬 '+board.width+' cm'+(board.thickness?'、厚 '+board.thickness+' cm':'');
- return {...board,gap,bottomCm,size,label:board.name+'（'+size+'）／間隙 '+gap+' cm'+(bottomCm>0?'／離地 '+bottomCm+' cm':'')};
+ return {...board,gap,bottomCm,color,pattern,colorLabel,size,label:board.name+'（'+size+'）'+(colorLabel?'／'+colorLabel:'')+'／間隙 '+gap+' cm'+(bottomCm>0?'／離地 '+bottomCm+' cm':'')};
 }
 // Centre whole boards in each clear span. No end cuts or wastage inferred.
 function boardLayout(e,span){
@@ -76,13 +99,24 @@ function boardRun(e,L=e.length,kerfMm=defaultKerfMm){
  const counts=groups.map(g=>boardLayout(e,g.span).count);
  const perBay=counts[0],endCount=groups[1]?.part==='tail'?counts[1]:perBay;
  const {name,stockCm}=panelInfo(e),height=toCm(e.height),pieces=groups.reduce((n,g,i)=>n+counts[i]*g.qty,0);
+ let colorCounts=null,colorMode='';
+ if(e.panelType==='wood'){
+  colorMode=woodColorMode(e);
+  colorCounts={brown:0,gray:0};
+  groups.forEach((g,i)=>{
+   const c=woodBayColorCounts(e,counts[i]);
+   colorCounts.brown+=c.brown*g.qty;
+   colorCounts.gray+=c.gray*g.qty;
+  });
+ }
+ const colorNote=colorMode==='alternate'?'（原木棕 '+colorCounts.brown+' 片、類灰色 '+colorCounts.gray+' 片）':colorMode==='gray'?'（類灰色）':'';
  const feet=stockCm?null:Math.ceil((height-1e-8)/30.3);
  const perStock=stockCm?Math.floor((stockCm+kerfMm/10+1e-8)/(height+kerfMm/10)):null;
  const detail=feet?feet+' 台尺／片，合計 '+feet*pieces+' 台尺':perStock?'364 cm 原板同高可裁 '+perStock+' 片':'超過 364 cm，需另訂長料';
  const bySpan=groups[0].part==='ends'?'兩端各 '+perBay+' 片，中間 '+groups[1].qty+' 跨 × '+counts[1]:null;
  const breakdown=bySpan??(perBay===endCount?bays+' 跨 × '+perBay:(bays-1)+' 跨 × '+perBay+' 片 ＋ 尾跨 '+endCount);
- const text=height+' cm 高，'+breakdown+' 片 ＝ '+pieces+' 片。'+(pieces?detail:'柱間淨寬不足，請確認');
- return {type:e.panelType,name,height,bays,perBay,endCount,bySpan,pieces,perStock,feet,text};
+ const text=height+' cm 高，'+breakdown+' 片 ＝ '+pieces+' 片'+colorNote+'。'+(pieces?detail:'柱間淨寬不足，請確認');
+ return {type:e.panelType,name,height,bays,perBay,endCount,bySpan,pieces,perStock,feet,colorCounts,colorMode,text};
 }
 // Group equal cutting patterns instead of allocating one object per board.
 // A full-length final piece needs no last cut. Integer units = 0.001 cm.
@@ -129,25 +163,62 @@ function boardOrder(s){
  }
  const sorted=Array.from(groups.values()).sort((a,b)=>b.height-a.height);
  const wave=sorted.filter(g=>g.type==='wave'),wood=sorted.filter(g=>g.type==='wood');
- const plan=planWood(wood,kerfMm),stock=plan.reduce((n,b)=>n+b.qty,0);
+ const hasGray=runs.some(r=>r.type==='wood'&&r.colorCounts?.gray>0);
  const wavePieces=wave.reduce((n,g)=>n+g.pieces,0),waveFeet=wave.reduce((n,g)=>n+g.feet*g.pieces,0);
  const woodPieces=wood.reduce((n,g)=>n+g.pieces,0),over=wood.filter(g=>g.height>boards.wood.stockCm&&g.pieces);
+ let plan,stock,woodByColor=null;
  const totals=[],details=[],warnings=[];
  if(wave.length){
   totals.push('烤漆浪板 '+wavePieces+' 片，共 '+waveFeet+' 台尺');
   details.push('烤漆浪板｜寬 11.5 cm，每片按 30.3 cm 進位至整台尺');
   for(const g of wave)details.push('高 '+g.height+' cm × '+g.pieces+' 片，'+g.feet+' 台尺／片，共 '+g.feet*g.pieces+' 台尺');
  }
- if(wood.length){
-  totals.push('塑木板成品 '+woodPieces+' 片，364 cm 原板'+(over.length?'可裁部分':'')+'預計訂 '+stock+' 片'+(over.length?'（另有超長料）':''));
-  details.push('塑木板｜寬 7.2 cm、厚 1.1 cm，鋸縫 '+kerfMm+' mm，跨段共用餘料');
-  for(const g of wood)details.push('成品高 '+g.height+' cm × '+g.pieces+' 片');
-  for(const b of plan)details.push('原板 '+b.qty+' 片，每片裁 '+b.cuts.map(c=>c.height+' cm × '+c.n).join(' ＋ ')+'，餘 '+b.offcutCm+' cm');
-  for(const g of over)warnings.push('高 '+g.height+' cm × '+g.pieces+' 片超過 364 cm，須另訂長料，未計入原板數。');
+ if(!hasGray){
+  plan=planWood(wood,kerfMm);stock=plan.reduce((n,b)=>n+b.qty,0);
+  if(wood.length){
+   totals.push('塑木板成品 '+woodPieces+' 片，364 cm 原板'+(over.length?'可裁部分':'')+'預計訂 '+stock+' 片'+(over.length?'（另有超長料）':''));
+   details.push('塑木板｜寬 7.2 cm、厚 1.1 cm，鋸縫 '+kerfMm+' mm，跨段共用餘料');
+   for(const g of wood)details.push('成品高 '+g.height+' cm × '+g.pieces+' 片');
+   for(const b of plan)details.push('原板 '+b.qty+' 片，每片裁 '+b.cuts.map(c=>c.height+' cm × '+c.n).join(' ＋ ')+'，餘 '+b.offcutCm+' cm');
+   for(const g of over)warnings.push('高 '+g.height+' cm × '+g.pieces+' 片超過 364 cm，須另訂長料，未計入原板數。');
+  }
+ }else{
+  const colorMaps={brown:new Map(),gray:new Map()};
+  for(const r of runs){
+   if(r.type!=='wood'||!r.colorCounts)continue;
+   for(const colorKey of ['brown','gray']){
+    const qty=r.colorCounts[colorKey];
+    if(!(qty>0))continue;
+    if(!colorMaps[colorKey].has(r.height))colorMaps[colorKey].set(r.height,{type:'wood',height:r.height,pieces:0,feet:null});
+    colorMaps[colorKey].get(r.height).pieces+=qty;
+   }
+  }
+  const colorNames={brown:'原木棕',gray:'類灰色'};
+  woodByColor={};plan=[];stock=0;
+  for(const colorKey of ['brown','gray']){
+   const cGroups=Array.from(colorMaps[colorKey].values()).sort((a,b)=>b.height-a.height);
+   const cPlan=planWood(cGroups,kerfMm);
+   const cStock=cPlan.reduce((n,b)=>n+b.qty,0);
+   const cPieces=cGroups.reduce((n,g)=>n+g.pieces,0);
+   const cOver=cGroups.filter(g=>g.height>boards.wood.stockCm&&g.pieces);
+   woodByColor[colorKey]={name:colorNames[colorKey],groups:cGroups,pieces:cPieces,stock:cStock,plan:cPlan,over:cOver};
+   plan.push(...cPlan);stock+=cStock;
+  }
+  const activeColors=['brown','gray'].map(k=>woodByColor[k]).filter(c=>c.pieces>0);
+  const pieceParts=activeColors.map(c=>c.name+' '+c.pieces+' 片').join('、');
+  const stockParts=activeColors.filter(c=>c.stock>0).map(c=>c.name+' '+c.stock+' 片').join('、')||'0 片';
+  totals.push('塑木板成品 '+woodPieces+' 片（'+pieceParts+'），364 cm 原板'+(over.length?'可裁部分':'')+'預計訂 '+stock+' 片（'+stockParts+'）'+(over.length?'（另有超長料）':''));
+  details.push('塑木板｜寬 7.2 cm、厚 1.1 cm，鋸縫 '+kerfMm+' mm，各色分開排裁共用餘料（不混色裁切）');
+  for(const c of activeColors){
+   details.push('【'+c.name+'】成品 '+c.pieces+' 片，364 cm 原板'+(c.over.length?'可裁部分':'')+' '+c.stock+' 片');
+   for(const g of c.groups)details.push(c.name+' 成品高 '+g.height+' cm × '+g.pieces+' 片');
+   for(const b of c.plan)details.push(c.name+' 原板 '+b.qty+' 片，每片裁 '+b.cuts.map(ct=>ct.height+' cm × '+ct.n).join(' ＋ ')+'，餘 '+b.offcutCm+' cm');
+   for(const g of c.over)warnings.push(c.name+' 高 '+g.height+' cm × '+g.pieces+' 片超過 364 cm，須另訂長料，未計入原板數。');
+  }
  }
  for(const r of runs)if(!r.pieces)warnings.push('第 '+r.index+' 段柱間淨寬不足，請確認排板。');
  if(runs.length)details.push('按每跨扣柱徑後的淨寬排整片，未加備料或修邊損耗。');
- return {kerfMm,runs,wave,wood,wavePieces,waveFeet,woodPieces,stock,plan,totals,details,warnings};
+ return {kerfMm,runs,wave,wood,wavePieces,waveFeet,woodPieces,stock,plan,woodByColor,totals,details,warnings};
 }
 function boardOrderRows(order){
  if(!order.runs.length)return [];
@@ -473,5 +544,5 @@ function gateTopFillInfo(s,e){
  if(!ref||ref.height<=e.height+.005)return null;
  return {mode:'auto',bottom:e.height,top:ref.height,fillHeight:Number((ref.height-e.height).toFixed(3)),ref};
 }
-const api={bayPlan,cutProfiles,cutSizes,bayControls,setBayOption,toCm,defaultWallWidth,wallWidthCm,wallFootprint,panelBottomOf,panelTopOf,railLevels,railHeightSummary,panelInfo,boardLayout,boardRun,boardOrder,boardOrderRows,boardOrderText,validateKerf,defaultKerfMm,validateSection,railGroups,accessoryCount,isAdjustmentKey,bandSpec,parseBandKey,postBandCount,names,capNames,meshFixNames,gateTopFillInfo,gateTopFillRails};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
+const api={bayPlan,cutProfiles,cutSizes,bayControls,setBayOption,toCm,defaultWallWidth,wallWidthCm,wallFootprint,panelBottomOf,panelTopOf,railLevels,railHeightSummary,woodColorMode,woodPattern,woodSlatColor,woodColorLabel,woodBayColorCounts,panelInfo,boardLayout,boardRun,boardOrder,boardOrderRows,boardOrderText,validateKerf,defaultKerfMm,validateSection,railGroups,accessoryCount,isAdjustmentKey,bandSpec,parseBandKey,postBandCount,names,capNames,meshFixNames,gateTopFillInfo,gateTopFillRails};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
 })(globalThis);

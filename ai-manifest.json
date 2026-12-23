@@ -73,8 +73,8 @@
   "files": [
     {
       "path": "index.html",
-      "bytes": 14338,
-      "sha256": "c192e394b4e7e4d628b8a8a9b1bd90da2c5564e6232431fdab96f136092e99ce",
+      "bytes": 14330,
+      "sha256": "15637cf568db2434819032443744a6ab961ee88630e9f5357cba869e93d9cea2",
       "url": "index.html"
     },
     {
@@ -127,8 +127,8 @@
     },
     {
       "path": "fence-materials.js",
-      "bytes": 30897,
-      "sha256": "3bca01543b578dba17815aac2d1626c299b81bf6850630cdddb43e8276a08e4f",
+      "bytes": 35192,
+      "sha256": "07cd1e90db94892834705c2bf25eab657d902f3f6bc5420bbf2269cfcdc485a0",
       "url": "fence-materials.js"
     },
     {
@@ -193,8 +193,8 @@
     },
     {
       "path": "app.js",
-      "bytes": 62146,
-      "sha256": "aee3fba51d71f11f2a9f992b9f281ae6197c67a318d1fada9b2105d48422ac0d",
+      "bytes": 62972,
+      "sha256": "682ffd1c0ae03d77cee2257ba0311b2e5602332cb4c9b68ae1b368c4a24f456d",
       "url": "app.js"
     },
     {
@@ -229,8 +229,8 @@
     },
     {
       "path": "confirmation.js",
-      "bytes": 33842,
-      "sha256": "6087760466b7224e8cdad60ddee13d2f252d7b3c4fd8820e896da4595d553e91",
+      "bytes": 33970,
+      "sha256": "703407d231d5dba2d8318b37f57d07b0d60904642b99a863cf264c235f2cea33",
       "url": "confirmation.js"
     },
     {
@@ -241,8 +241,8 @@
     },
     {
       "path": "reference-drawing.js",
-      "bytes": 42157,
-      "sha256": "b027bfe7b89182ffd2701316da2ce2bd837d0da077e98085b5864beb50acc2b1",
+      "bytes": 43088,
+      "sha256": "ffafcf1cf3fc4bd953be167ec45cd5460f83a876565412796a1feef100c0d735",
       "url": "reference-drawing.js"
     },
     {
@@ -277,8 +277,8 @@
     },
     {
       "path": "studio.html",
-      "bytes": 189891,
-      "sha256": "2c8f9a4e79f008fd6354135352f670d1d4c5a2acf83c2500e2dbbb9ea98b7617",
+      "bytes": 192809,
+      "sha256": "050ff1768c67340edc83ed51f724ef2e2914ff1ecbc23de2c038dbf4cceabe1e",
       "url": "studio.html"
     },
     {
@@ -319,14 +319,14 @@
     },
     {
       "path": "HANDOFF.md",
-      "bytes": 30225,
-      "sha256": "524ca5698f72ef3b6ea880272d2a4550d7c28a628191891802a68f64745b3352",
+      "bytes": 31976,
+      "sha256": "8f76d5fac636d5acf2955bd139c0d673ce6a31e272e7f2e0ef892f4640bf4abb",
       "url": "HANDOFF.md"
     },
     {
       "path": "test.cjs",
-      "bytes": 112189,
-      "sha256": "97b4dc5cbea387e7db77294b9af60ecd9e35f857d75b635a814a7a94c39c3edf",
+      "bytes": 121961,
+      "sha256": "26b3886f1e6ecba7346d3c4c62b183db192b3ebddd21249ec8c0a3e4dba80b4e",
       "url": "test.cjs"
     },
     {
