@@ -652,3 +652,165 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  assert.equal(ajCtx.autoJoinNearEndpoints(overlap,.2).merged,1,'2 cm gap still joins via 20 cm repair');
  console.log('PASS gateWidthMode center-to-center option (studio, CAD, validation, survey transfer & confirmation)');
 }
+
+// Picket board bottom clearance (panelBottom) and rail height adjustment (railBottom / railTop).
+{
+ const mats=require('./fence-materials.js'),conf=require('./confirmation.js');
+ const basePicket={style:'clamp',panelType:'wood',panelGap:3,wallHeight:0,height:1.5,postLength:2.2,depth:.5,base:'direct',postDia:48.6,railDia:30,spacing:2,railCount:3,railLength:2};
+ assert.equal(mats.panelBottomOf(basePicket),0);
+ assert.equal(mats.panelTopOf(basePicket),1.5);
+ assert.equal(mats.railHeightSummary(basePicket),'');
+ assert.equal(mats.panelInfo(basePicket).label,'塑木板（寬 7.2 cm、厚 1.1 cm）／間隙 3 cm');
+ assert.deepEqual(mats.railLevels(basePicket).map(v=>Number(v.toFixed(4))),[0.18,0.8275,1.475]);
+
+ // Panel bottom lifts default rails and updates panelTopOf/panelInfo without altering boardRun or quote.
+ const raised={...basePicket,panelBottom:.2};
+ assert.equal(mats.panelBottomOf(raised),.2);
+ assert.equal(mats.panelTopOf(raised),1.7);
+ assert.match(mats.panelInfo(raised).label,/／離地 20 cm$/);
+ assert.deepEqual(mats.railLevels(raised).map(v=>Number(v.toFixed(4))),[0.38,1.0275,1.675]);
+
+ // Custom railBottom/railTop across 1..4 rows, single-bound, and reversed-order tolerance.
+ const custom3={...raised,railBottom:.35,railTop:1.55};
+ assert.deepEqual(mats.railLevels(custom3).map(v=>mats.toCm(v)),[35,95,155]);
+ assert.equal(mats.railHeightSummary(custom3),'下 35 cm～上 155 cm（中間等分）');
+ assert.deepEqual(mats.railLevels({...custom3,railCount:4}).map(v=>mats.toCm(v)),[35,75,115,155]);
+ assert.deepEqual(mats.railLevels({...custom3,railCount:2}).map(v=>mats.toCm(v)),[35,155]);
+ assert.equal(mats.railHeightSummary({...custom3,railCount:2}),'下 35 cm～上 155 cm');
+ assert.deepEqual(mats.railLevels({...raised,railCount:1,railTop:1.2}).map(v=>mats.toCm(v)),[120]);
+ assert.equal(mats.railHeightSummary({...raised,railCount:1,railTop:1.2}),'離地 120 cm');
+ assert.deepEqual(mats.railLevels({...raised,railBottom:.3}).map(v=>Number(v.toFixed(4))),[0.3,0.9875,1.675]);
+ assert.deepEqual(mats.railLevels({...raised,railTop:1.4}).map(v=>Number(v.toFixed(4))),[0.38,0.89,1.4]);
+ assert.deepEqual(mats.railLevels({...raised,railBottom:1.5,railTop:.4}).map(v=>mats.toCm(v)),[40,95,150]);
+ assert.deepEqual(mats.railLevels({...custom3,railCount:0}),[]);
+ assert.equal(mats.railHeightSummary({...custom3,railCount:0}),'');
+ // Ordinary diamond mesh ignores panelBottom/railBottom/railTop.
+ const plain={...basePicket,panelType:'',panelBottom:.3,railBottom:.5,railTop:1.2};
+ assert.equal(mats.panelBottomOf(plain),0);
+ assert.deepEqual(mats.railLevels(plain).map(v=>Number(v.toFixed(4))),[0.18,0.8275,1.475]);
+
+ // Validation bounds and invalid values.
+ for(const ok of [{panelBottom:0},{panelBottom:6},{railBottom:0},{railBottom:10},{railTop:0},{railTop:10},{panelBottom:undefined,railBottom:null,railTop:null}])mats.validateSection({...basePicket,...ok});
+ for(const bad of [{panelBottom:-.01},{panelBottom:6.01},{panelBottom:NaN},{panelBottom:'0.2'},{railBottom:-.1},{railBottom:10.1},{railBottom:Infinity},{railTop:-.1},{railTop:10.1},{railTop:'1.5'}])assert.throws(()=>mats.validateSection({...basePicket,...bad}));
+
+ // boardRun / boardOrder / quote invariance.
+ const sv=a.blankDesign();Object.assign(sv.segments[0],{length:4,height:1.5,spacing:2,postDia:48.6,panelType:'wood',panelGap:3,railCount:3,railLength:2,postLength:2.2});
+ a.set(sv);
+ const beforeQuote=a.quote().total,beforeOrder=JSON.stringify(a.estimate().boardOrder);
+ Object.assign(sv.segments[0],{panelBottom:.2,railBottom:.35,railTop:1.55});
+ assert.equal(a.quote().total,beforeQuote,'panelBottom and rail heights do not alter quote');
+ assert.equal(JSON.stringify(a.estimate().boardOrder),beforeOrder,'board ordering uses board height, not clearance');
+ const roundTrip=a.validate(a.migrate(JSON.parse(JSON.stringify(sv))));
+ assert.equal(roundTrip.segments[0].panelBottom,.2);
+ assert.equal(roundTrip.segments[0].railBottom,.35);
+ assert.equal(roundTrip.segments[0].railTop,1.55);
+
+ // Legacy survey without new fields remains compatible.
+ const legacy=a.blankDesign();Object.assign(legacy.segments[0],{panelType:'wave',panelGap:3,height:1.5});
+ a.set(legacy);assert.equal(a.validate(a.migrate(JSON.parse(JSON.stringify(legacy)))).segments[0].panelBottom,undefined);
+
+ // Survey segmentSpecs displays new fields & summary text.
+ a.set(sv);
+ const specsHtml=vm.runInContext('segmentSpecs(data.segments[0])',context);
+ assert.match(specsHtml,/data-key="panelBottom" value="20"/);
+ assert.match(specsHtml,/data-key="railBottom" value="35"/);
+ assert.match(specsHtml,/data-key="railTop" value="155"/);
+ assert.match(specsHtml,/目前橫桿：35、95、155 cm（中間自動等分）/);
+ const segSum=vm.runInContext('segmentSummaryText(data.segments[0])',context);
+ assert.match(segSum,/離地 20 cm/);
+ assert.match(segSum,/下 35 cm～上 155 cm（中間等分）/);
+
+ // accessoryCount: matching custom rail heights share through-clamps; differing heights become tail clamps.
+ const dSame={name:'same',nodes:[{x:0,z:0},{x:4,z:0},{x:8,z:0}],edges:[
+  {...custom3,a:0,b:1,railCount:2},{...custom3,a:1,b:2,railCount:2}
+ ]};
+ const accSame=mats.accessoryCount(dSame);
+ assert.equal(accSame.items.find(i=>i.key==='through').total,6);
+ assert.equal(accSame.items.find(i=>i.key==='tail').total,4);
+ const dDiff={name:'diff',nodes:[{x:0,z:0},{x:4,z:0},{x:8,z:0}],edges:[
+  {...custom3,a:0,b:1,railCount:2,railBottom:.35,railTop:1.55},{...custom3,a:1,b:2,railCount:2,railBottom:.45,railTop:1.55}
+ ]};
+ const accDiff=mats.accessoryCount(dDiff);
+ assert.equal(accDiff.items.find(i=>i.key==='through').total,5,'two inner mid posts (4) plus shared top rail (1)');
+ assert.equal(accDiff.items.find(i=>i.key==='tail').total,6,'four ends plus two mismatched lower rails at shared post');
+
+ // Studio drawBoards, specRows/customerReport/csv, validate & CAD SVG.
+ const stHtml=fs.readFileSync(require('path').join(__dirname,'studio.html'),'utf8');
+ const stScript=stHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const drawPolys=[],drawLines=[];
+ const sCtx={window:{},globalThis:null,sqFenceMaterials:mats,URLSearchParams,location:{search:''},Math,Set,Map,Number,String,Object,Array,JSON,RegExp,Error,Infinity,NaN,isFinite,console,
+  view:'three',scale:60,colors:{galv:'#98a6b8',zinc:'#acb6c4',steel:'#c0cbd7',green:'#26734d',black:'#35414f',existing:'#cbd5e1'},
+  mix:(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:(a.y||0)+((b.y||0)-(a.y||0))*t,z:a.z+(b.z-a.z)*t}),lift:(p,y)=>({...p,y}),
+  shadeColor:c=>c,polygon:(ps,fill)=>drawPolys.push({ps,fill}),line:(a,b,color)=>drawLines.push({a,b,color})};
+ sCtx.globalThis=sCtx;sCtx.window.createFenceReference=require('./reference-drawing.js');
+ vm.createContext(sCtx);
+ vm.runInContext(
+  stScript.slice(stScript.indexOf('const accessoryNames='),stScript.indexOf('function renderBandAccessoryRows('))+
+  stScript.slice(stScript.indexOf('const defaults='),stScript.indexOf('const key='))+
+  stScript.slice(stScript.indexOf('function validate('),stScript.indexOf('try{const s=localStorage'))+
+  stScript.match(/function length\([^\n]+/)[0]+'\n'+
+  stScript.slice(stScript.indexOf('function drawBoards('),stScript.indexOf('function panel('))+
+  stScript.slice(stScript.indexOf('const meshNames='),stScript.indexOf('const {cadSVG'))+
+  ';const {cadSVG}=window.createFenceReference({length,outputEnabled,spanCount,railLevels,customerReport,accessoryCount});globalThis.ph={defaults,validate,railLevels,drawBoards,specRows,customerReport,csv,cadSVG};',
+  sCtx
+ );
+ const pDesign={format:'sq-fence-design',version:1,name:'柵欄測試',nodes:[{x:0,z:0},{x:4,z:0},{x:8,z:0}],edges:[
+  {...sCtx.ph.defaults,...custom3,a:0,b:1,meshColor:'green',angle:0,direction:1,brace:true},
+  {...sCtx.ph.defaults,...basePicket,a:1,b:2,panelType:'wave',panelBottom:.15,railCount:2,meshColor:'green',angle:0,direction:1,brace:true}
+ ]};
+ sCtx.ph.validate(pDesign);
+ vm.runInContext('scale=80;',sCtx);
+ // Wood board drawBoards bottom=0.2, top=1.7, includes underside polygon.
+ sCtx.ph.drawBoards({x:0,z:0},{x:2,z:0},pDesign.edges[0],0);
+ const boardYs=drawPolys.flatMap(p=>p.ps.map(q=>q.y));
+ assert.ok(Math.abs(Math.min(...boardYs)-.2)<1e-9,'wood board bottom starts at 0.2 m');
+ assert.ok(Math.abs(Math.max(...boardYs)-1.7)<1e-9,'wood board top reaches 1.7 m');
+ assert.ok(drawPolys.some(p=>p.ps.every(q=>Math.abs(q.y-.2)<1e-9)),'underside polygon drawn when lifted');
+ // Wave board on wallHeight=0.8 with panelBottom=0.15 -> bottom=0.95, top=2.45.
+ drawPolys.length=0;drawLines.length=0;
+ sCtx.ph.drawBoards({x:0,z:0},{x:2,z:0},{...pDesign.edges[1],wallHeight:.8},.8);
+ const waveYs=drawPolys.flatMap(p=>p.ps.map(q=>q.y));
+ assert.ok(Math.abs(Math.min(...waveYs)-.95)<1e-9,'wave board sits 0.15 m above wall top');
+ assert.ok(Math.abs(Math.max(...waveYs)-2.45)<1e-9,'wave board top is wall+bottom+height');
+
+ // Spec report & CSV include panelBottom and railHeights only where applicable.
+ const rep=sCtx.ph.customerReport(pDesign);
+ assert.ok(rep.displayRows[0].some(r=>r.key==='panelBottom'&&r.value==='20 cm'));
+ assert.ok(rep.displayRows[0].some(r=>r.key==='railHeights'&&r.value==='下 35 cm～上 155 cm（中間等分）'));
+ assert.ok(rep.displayRows[1].some(r=>r.key==='panelBottom'&&r.value==='15 cm'));
+ assert.ok(!rep.displayRows[1].some(r=>r.key==='railHeights'),'default rail heights omitted from spec card');
+ const csvText=sCtx.ph.csv(pDesign);
+ assert.match(csvText,/板底離地\(cm\)/);assert.match(csvText,/橫桿高度/);
+
+ // CAD SVG attributes, dimension lines and spec cards.
+ const svg=sCtx.ph.cadSVG(pDesign,0,{front:true,plan:false,mesh:true});
+ assert.match(svg,/data-board="wood" data-board-bottom="20"/);
+ assert.match(svg,/data-rail-level="35"/);
+ assert.match(svg,/data-rail-level="95"/);
+ assert.match(svg,/data-rail-level="155"/);
+ assert.match(svg,/離地 20 cm/);
+ assert.match(svg,/柵欄高 1.5 m/);
+ assert.match(svg,/data-spec-field="panelBottom"/);
+ assert.match(svg,/data-spec-field="railHeights"/);
+
+ // Confirmation model & drawing grouping separate differing clearances/rail heights.
+ const confSnap={...sv,design:a.design(),quoteLines:a.lines(),quoteSummary:a.quote()};
+ const cfModel=conf.model(confSnap);
+ assert.ok(cfModel.methods.some(m=>m.includes('下 35 cm～上 155 cm（中間等分）')));
+ assert.ok(cfModel.notices.some(t=>t.includes('離地 20 cm')&&t.includes('下 35 cm～上 155 cm')));
+ const twoDesign=a.design();
+ twoDesign.nodes.push({x:8,z:0});
+ twoDesign.edges.push({...twoDesign.edges[0],a:1,b:2,panelBottom:0});
+ assert.equal(conf.drawings(twoDesign,true).length,2,'different panelBottom produces separate CAD drawings');
+ twoDesign.edges[1].panelBottom=.2;twoDesign.edges[1].railBottom=.4;
+ assert.equal(conf.drawings(twoDesign,true).length,2,'different railBottom produces separate CAD drawings');
+ twoDesign.edges[1].railBottom=.35;
+ assert.equal(conf.drawings(twoDesign,true).length,1,'matching panelBottom & rail heights merge');
+
+ // Short post warning accounts for panelBottom + height.
+ const shortSv=a.blankDesign();Object.assign(shortSv.segments[0],{panelType:'wood',height:1.5,panelBottom:.4,postLength:2.2,depth:.5,base:'direct'});
+ const shortModel=conf.model({...shortSv,design:(()=>{a.set(shortSv);return a.design();})()});
+ assert.ok(shortModel.notices.some(t=>t.includes('立柱地上長度低於圍籬')));
+
+ console.log('PASS picket board bottom clearance (panelBottom) and rail height adjustment (railBottom/railTop) across materials, studio, CAD, survey & confirmation');
+}

@@ -58,7 +58,7 @@ function gateTopFillInfo(s,e){
  return {mode:'auto',bottom:e.height,top:ref.height,fillHeight:Number((ref.height-e.height).toFixed(3)),ref};
 }
 function specGroups(s,e,entries){
- const groups=[{title:e.style==='gate'?'門片':e.panelType?'柵欄圍籬':'菱形網',keys:['panelType','panelSize','panelGap','panelPieces','style','length','gateWidth','height','gateHeight','gateTopFill','mesh','wire','meshMat','meshColor']},{title:e.style==='gate'?'門柱':e.meshOnly?'既有立柱':'立柱',keys:['gatePostKind','postDia','gatePostDia','thickness','gatePostThickness','postLength','gatePostLength','spacing','postAbove','depth','postCap']},{title:e.style==='gate'?'門框':'橫桿',keys:['gateFrameKind','railMaterial','railShape','railDia','railThickness','gateFinish','gateFinishColor','railCount','railLength','topFix']},{title:'工法',keys:['wallHeight','wallWidth','base','meshFix','gateFoundationNote','baseSize','material']}],items=entries.filter(item=>item.key!=='railPieces').map(item=>({...item}));
+ const groups=[{title:e.style==='gate'?'門片':e.panelType?'柵欄圍籬':'菱形網',keys:['panelType','panelSize','panelGap','panelBottom','panelPieces','style','length','gateWidth','height','gateHeight','gateTopFill','mesh','wire','meshMat','meshColor']},{title:e.style==='gate'?'門柱':e.meshOnly?'既有立柱':'立柱',keys:['gatePostKind','postDia','gatePostDia','thickness','gatePostThickness','postLength','gatePostLength','spacing','postAbove','depth','postCap']},{title:e.style==='gate'?'門框':'橫桿',keys:['gateFrameKind','railMaterial','railShape','railDia','railThickness','gateFinish','gateFinishColor','railCount','railHeights','railLength','topFix']},{title:'工法',keys:['wallHeight','wallWidth','base','meshFix','gateFoundationNote','baseSize','material']}],items=entries.filter(item=>item.key!=='railPieces').map(item=>({...item}));
  const pipeLength=items.find(item=>['postLength','gatePostLength'].includes(item.key));if(pipeLength&&outputEnabled(s,'depth')){const depth=e.base==='plate'?0:e.depth;items.push({key:'postAbove',label:e.wallHeight?'牆頂上':'土面上',value:Number((e.postLength-depth).toFixed(3))+' m'});const buried=items.find(item=>item.key==='depth');if(buried){buried.label=e.wallHeight?'埋入':'入土';buried.value=Number((depth*100).toFixed(1))+' cm';}else if(e.base==='plate')items.push({key:'depth',label:e.wallHeight?'埋入':'入土',value:'0 cm'});}
  const known=new Set(groups.flatMap(g=>g.keys));for(const item of items){item.label={postLength:'管長',gatePostLength:'管長',spacing:'間距'}[item.key]||item.label;if(!known.has(item.key))groups[3].keys.push(item.key);}
  for(const g of groups)g.items=g.keys.flatMap(key=>items.filter(item=>item.key===key));return groups.filter(g=>g.items.length);
@@ -75,7 +75,7 @@ function cadSpecCards(s,e,entries,start,showLegend=true){
    svg+=`<g data-spec-group="${cadEscape(g.title)}"><rect x="${x}" y="${y}" width="${cardW}" height="${h}" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>`+text(x+12,y+22,g.title,'specCardTitle')+`<line x1="${x+10}" y1="${y+30}" x2="${x+cardW-10}" y2="${y+30}" stroke="#f59e0b"/>`;
    let top=y+47;
    for(const item of g.items){
-    const label={wallHeight:'既有牆高',wallWidth:'既有牆寬',postLength:'管長',gatePostLength:'管長',spacing:'間距',railMaterial:'橫桿材',railShape:'形式',railDia:'管徑',railThickness:'厚度',railCount:'排數',topFix:'上橫桿',meshMat:'網材',meshColor:'顏色',meshFix:'網固定',postCap:'管帽',postDia:'柱徑',thickness:'柱厚',gatePostKind:'門柱材',gatePostDia:'柱徑',gatePostThickness:'柱厚',gateFrameKind:'門框材',gateWidth:'淨開口',gateTopFill:'門上補',gateFinish:'塗層',gateFinishColor:'色號',material:'管材處理',base:'固定方式',baseSize:'底板尺寸',gateFoundationNote:'基礎備註'}[item.key]||item.label;
+    const label={wallHeight:'既有牆高',wallWidth:'既有牆寬',postLength:'管長',gatePostLength:'管長',spacing:'間距',railMaterial:'橫桿材',railShape:'形式',railDia:'管徑',railThickness:'厚度',railCount:'排數',railHeights:'橫桿高度',panelBottom:'板底離地',topFix:'上橫桿',meshMat:'網材',meshColor:'顏色',meshFix:'網固定',postCap:'管帽',postDia:'柱徑',thickness:'柱厚',gatePostKind:'門柱材',gatePostDia:'柱徑',gatePostThickness:'柱厚',gateFrameKind:'門框材',gateWidth:'淨開口',gateTopFill:'門上補',gateFinish:'塗層',gateFinishColor:'色號',material:'管材處理',base:'固定方式',baseSize:'底板尺寸',gateFoundationNote:'基礎備註'}[item.key]||item.label;
     const lines=wrap(item.value),valueClass=['height','gateHeight','gateTopFill'].includes(item.key)?'specCardHeight':['postAbove','depth','postCap'].includes(item.key)?'specCardBurial':'specCardValue';
     svg+=`<g data-spec-field="${cadEscape(item.key)}">`+text(x+12,top,label,'specCardLabel');
     for(const [line,value]of lines.entries())svg+=text(x+labelW,top+line*19,value,valueClass);
@@ -101,7 +101,7 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
  const rect=(x,y,w,h,cls='outline')=>`<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
  const txt=(x,y,t,cls='label',anchor='start')=>`<text class="${cls}" x="${x}" y="${y}" text-anchor="${anchor}">${cadEscape(t)}</text>`;
  function dimension(x1,y1,x2,y2,label){parts.push(line(x1,y1,x2,y2,'dim'));const dx=x2-x1,dy=y2-y1,n=Math.hypot(dx,dy);if(n<.001)return;const ux=dx/n,uy=dy/n;for(const [x,y,sign]of [[x1,y1,1],[x2,y2,-1]]){parts.push(line(x,y,x+sign*ux*8-uy*3,y+sign*uy*8+ux*3,'dim'),line(x,y,x+sign*ux*8+uy*3,y+sign*uy*8-ux*3,'dim'));}parts.push(txt((x1+x2)/2-uy*12,(y1+y2)/2-ux*10,label,'dimension','middle'));}
- const m=n=>Number(n.toFixed(3))+' m',burial=e.existing||meshOnly||e.base==='plate'?0:e.depth,postLength=e.existing||meshOnly?e.height:e.postLength??e.height+.04+burial,postTop=postLength-burial,topFill=e.style==='gate'?gateTopFillInfo(s,e):null,visualTop=Math.max(e.height,topFill?topFill.top:0,postTop);
+ const m=n=>Number(n.toFixed(3))+' m',burial=e.existing||meshOnly||e.base==='plate'?0:e.depth,postLength=e.existing||meshOnly?e.height:e.postLength??e.height+.04+burial,postTop=postLength-burial,topFill=e.style==='gate'?gateTopFillInfo(s,e):null,pBottom=board?materials.panelBottomOf(e):0,pTop=pBottom+e.height,rLevels=meshOnly||e.style==='gate'?[]:railLevels(e),visualTop=Math.max(pTop,topFill?topFill.top:0,postTop,...rLevels);
  const L=length(e,s),dims=outputEnabled(s,'diagramDims'),totalSpans=e.style==='gate'?1:spanCount(L,e.spacing),drawnSpans=e.style==='gate'||options.full?totalSpans:Math.min(2,totalSpans),isDetail=drawnSpans<totalSpans,layout=materials.bayPlan(e,L);
  const useLayout=e.style!=='gate'&&!meshOnly&&!e.existing&&!!e.spanMode;
  const frontL=useLayout?layout.at(drawnSpans):e.style==='gate'||options.full?L:board?L*drawnSpans/totalSpans:Math.min(L,drawnSpans*e.spacing);
@@ -115,13 +115,13 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
     const labels=[];
     if(outputEnabled(s,'wallHeight')){
      labels.push('既有擋土牆高 '+materials.toCm(wall)+' cm');
-     if(outputEnabled(s,'height'))labels.push('圍籬頂端離地 '+materials.toCm(wall+e.height)+' cm');
+     if(outputEnabled(s,'height'))labels.push('圍籬頂端離地 '+materials.toCm(wall+pTop)+' cm');
     }
     if(outputEnabled(s,'wallWidth'))labels.push('牆寬 '+materials.wallWidthCm(e)+' cm');
     if(labels.length)parts.push(txt(x+frontL*scale/2,bottom+17,labels.join('｜'),'dimension','middle'));
    }
   }
-  for(let i=0;i<=n;i++){const px=x+pos(i)*scale;if(meshOnly||e.existing){parts.push(`<line data-existing-post="true" class="existing" x1="${px}" y1="${ground}" x2="${px}" y2="${ground-h}"/>`);continue;}parts.push(`<rect data-post="above" class="outline" x="${px-r/2}" y="${ground-postH}" width="${r}" height="${postH}"/>`);if(e.style!=='gate'&&e.postCap&&outputEnabled(s,'postCap')&&(!ringTop(e)||e.railCount===0)){
+  for(let i=0;i<=n;i++){const px=x+pos(i)*scale;if(meshOnly||e.existing){parts.push(`<line data-existing-post="true" class="existing" x1="${px}" y1="${ground}" x2="${px}" y2="${ground-pTop*scale}"/>`);continue;}parts.push(`<rect data-post="above" class="outline" x="${px-r/2}" y="${ground-postH}" width="${r}" height="${postH}"/>`);if(e.style!=='gate'&&e.postCap&&outputEnabled(s,'postCap')&&(!ringTop(e)||e.railCount===0)){
     const y=ground-postH,w=Math.max(4,r*.62),t=Math.max(2,r*.55);
     parts.push('<path data-mounted="'+e.postCap+'-cap" class="outline" d="M'+(px-w)+' '+y+'q'+w+' '+(-2*t)+' '+(2*w)+' 0v'+t+'h'+(-2*w)+'Z"/>');
    }if(e.base==='plate'){const pw=(e.baseSize??15)/100*scale,ph=Math.max(4,.015*scale);parts.push(`<g data-mounted="plate">`+rect(px-pw/2,ground-ph,pw,ph)+line(px-pw*.34,ground-ph-3,px-pw*.34,ground+6,'hidden')+line(px+pw*.34,ground-ph-3,px+pw*.34,ground+6,'hidden')+'</g>');}else parts.push(rect(px-r/2,ground,r,below,'hidden'));}
@@ -131,15 +131,17 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
   }
   else {
    if(board){
+    const boardTopY=ground-pTop*scale,boardBottomCm=materials.toCm(pBottom);
     if(options.mesh){
      const {width,pitch}=materials.boardLayout(e,widthAt(0));
      const rib=e.panelType==='wave'?`<path d="M${width*scale/3} 0v${h} M${width*scale*2/3} 0v${h}" stroke="#8994a1" stroke-width=".45"/>`:'';
      parts.push(`<defs><pattern id="slat${index}" width="${pitch*scale}" height="${h}" patternUnits="userSpaceOnUse"><rect width="${width*scale}" height="${h}" fill="#edf0f3" stroke="#334155" stroke-width=".7"/>${rib}</pattern></defs>`);
-     for(let i=0;i<n;i++){const {start,count}=materials.boardLayout(e,widthAt(i));if(count)parts.push(`<g transform="translate(${x+(pos(i)+start)*scale} ${ground-h})"><rect data-board="${e.panelType}" width="${((count-1)*pitch+width)*scale}" height="${h}" fill="url(#slat${index})"/></g>`);}
+     for(let i=0;i<n;i++){const {start,count}=materials.boardLayout(e,widthAt(i));if(count)parts.push(`<g transform="translate(${x+(pos(i)+start)*scale} ${boardTopY})"><rect data-board="${e.panelType}" data-board-bottom="${boardBottomCm}" width="${((count-1)*pitch+width)*scale}" height="${h}" fill="url(#slat${index})"/></g>`);}
     }
-    const caption=[outputEnabled(s,'panelType')?board.name:'',dims&&outputEnabled(s,'panelSize')?board.size:'',dims&&outputEnabled(s,'panelGap')?'間隙 '+board.gap+' cm':''].filter(Boolean);
+    const rSummary=materials.railHeightSummary(e);
+    const caption=[outputEnabled(s,'panelType')?board.name:'',dims&&outputEnabled(s,'panelSize')?board.size:'',dims&&outputEnabled(s,'panelGap')?'間隙 '+board.gap+' cm':'',dims&&pBottom>0&&outputEnabled(s,'panelBottom')?'離地 '+boardBottomCm+' cm':'',dims&&rSummary&&outputEnabled(s,'railHeights')?'橫桿 '+rSummary:''].filter(Boolean);
     parts.push(txt(115,top+27,caption.join('｜'),'dimension'));
-   }else addMesh(x+r/2,x+frontL*scale-r/2,ground,ground-e.height*scale);for(const level of (meshOnly?[]:railLevels(e))){const ry=ground-level*scale,rr=e.railDia/1000*scale;parts.push(rect(x+r/2,ry-rr/2,frontL*scale-r,rr));}}
+   }else addMesh(x+r/2,x+frontL*scale-r/2,ground,ground-e.height*scale);for(const level of rLevels){const ry=ground-level*scale,rr=e.railDia/1000*scale;parts.push(`<rect class="outline" data-rail-level="${materials.toCm(level)}" x="${x+r/2}" y="${ry-rr/2}" width="${frontL*scale-r}" height="${rr}"/>`);}}
   if(e.style!=='gate'&&!meshOnly&&!e.existing){
    const shown=new Map();const levels=railLevels(e).filter(level=>level<=postTop+.001),endKind=cadConnectionKind(s,e,'a');
    function remember(kind,px,py){if(!shown.has(kind))shown.set(kind,{x:px,y:py});}
@@ -190,7 +192,7 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
   if(dims&&e.style==='gate'&&outputEnabled(s,'gateWidth')){if(e.gateWidthMode==='center'){parts.push(line(x,ground+8,x,ground+drop+42,'dim'),line(x+frontL*scale,ground+8,x+frontL*scale,ground+drop+42,'dim'));dimension(x,ground+drop+34,x+frontL*scale,ground+drop+34,'大門柱心距 '+m(frontL)+'（淨開口 '+m(frontL-e.postDia/1000)+'）');}else{const left=x+r/2,right=x+frontL*scale-r/2;parts.push(line(left,ground+8,left,ground+drop+42,'dim'),line(right,ground+8,right,ground+drop+42,'dim'));dimension(left,ground+drop+34,right,ground+drop+34,'大門淨開口 '+m(frontL-e.postDia/1000));}}else if(dims&&e.style!=='gate'&&options.full&&outputEnabled(s,'length')){parts.push(line(x,ground+8,x,ground+drop+42,'dim'),line(x+frontL*scale,ground+8,x+frontL*scale,ground+drop+42,'dim'));dimension(x,ground+drop+34,x+frontL*scale,ground+drop+34,'圍籬長度 '+m(frontL));}
   if(dims&&!e.existing&&!meshOnly&&['buried','direct'].includes(e.base)&&outputEnabled(s,'depth')){dimension(x-48,ground,x-48,ground+below,Number((e.depth*100).toFixed(2))+' cm 埋深');parts.push(txt(Math.min(930,x+frontL*scale+90),ground+below/2,'埋入固定','dimension'));}
   if(dims&&e.style==='gate'&&outputEnabled(s,'gatePostDia'))parts.push(txt(Math.max(150,x-90),ground-h*.55,'門柱 '+(e.postShape==='square'?'□':'Ø')+e.postDia+' mm','dimension','end'));
-  if(dims&&outputEnabled(s,e.style==='gate'?'gateHeight':'height')){dimension(x-48,ground,x-48,ground-h,(e.style==='gate'?'門高 ':board?'柵欄高 ':'網高 ')+m(e.height));if(topFill){dimension(x-48,ground-h,x-48,ground-topFill.top*scale,'門上補網 '+m(topFill.fillHeight));parts.push(txt(115,top+5,'門高 '+m(e.height)+'｜門上補圍籬 '+m(topFill.fillHeight)+'（平高 '+m(topFill.top)+'）','dimension'));}}if(dims&&!meshOnly&&outputEnabled(s,e.style==='gate'?'gatePostLength':'postLength'))dimension(x+frontL*scale+55,ground+below,x+frontL*scale+55,ground-postH,(e.style==='gate'?'門柱總長 ':'立柱總長 ')+m(postLength));
+  if(dims&&outputEnabled(s,e.style==='gate'?'gateHeight':'height')){if(board&&pBottom>0){dimension(x-48,ground-pBottom*scale,x-48,ground-pTop*scale,'柵欄高 '+m(e.height));dimension(x-48,ground,x-48,ground-pBottom*scale,'離地 '+materials.toCm(pBottom)+' cm');}else dimension(x-48,ground,x-48,ground-h,(e.style==='gate'?'門高 ':board?'柵欄高 ':'網高 ')+m(e.height));if(topFill){dimension(x-48,ground-h,x-48,ground-topFill.top*scale,'門上補網 '+m(topFill.fillHeight));parts.push(txt(115,top+5,'門高 '+m(e.height)+'｜門上補圍籬 '+m(topFill.fillHeight)+'（平高 '+m(topFill.top)+'）','dimension'));}}if(dims&&!meshOnly&&outputEnabled(s,e.style==='gate'?'gatePostLength':'postLength'))dimension(x+frontL*scale+55,ground+below,x+frontL*scale+55,ground-postH,(e.style==='gate'?'門柱總長 ':'立柱總長 ')+m(postLength));
   if(dims&&!meshOnly&&e.style!=='gate'&&outputEnabled(s,'spacing')){
    const extra=useLayout&&Math.abs(layout.last-e.spacing)>1e-7?(e.spanMode==='tail'?'｜尾跨 ':'｜均分 ')+m(layout.last):'';
    const pitchLabel=layout.label?'全段柱距｜'+layout.label:n+' 跨參照｜設定柱距 '+m(e.spacing)+extra;

@@ -12,6 +12,9 @@ function validateSection(e){
  if(gate&&e.wallHeight)throw Error('既有牆高只適用於圍籬');
  if(e.panelType&&(e.meshOnly||gate))throw Error('柵欄只適用於圍籬');
  if(e.panelGap!==undefined&&(!Number.isFinite(e.panelGap)||e.panelGap<0||e.panelGap>100))throw Error('板間淨距請填 0 至 100 cm');
+ if(e.panelBottom!=null&&(!Number.isFinite(e.panelBottom)||e.panelBottom<0||e.panelBottom>6))throw Error('板底離地高度請填 0 至 600 cm');
+ if(e.railBottom!=null&&(!Number.isFinite(e.railBottom)||e.railBottom<0||e.railBottom>10))throw Error('最下排橫桿高度請填 0 至 1000 cm');
+ if(e.railTop!=null&&(!Number.isFinite(e.railTop)||e.railTop<0||e.railTop>10))throw Error('最上排橫桿高度請填 0 至 1000 cm');
  if(e.wallHeight!==undefined&&(!Number.isFinite(e.wallHeight)||e.wallHeight<0||e.wallHeight>100))throw Error('既有擋土牆高度請填 0 至 10000 cm');
  if(e.wallWidth!==undefined&&(!Number.isFinite(e.wallWidth)||e.wallWidth<.001||e.wallWidth>100))throw Error('擋土牆寬度請填 0.1 至 10000 cm');
 }
@@ -26,11 +29,34 @@ function wallFootprint(e,a,b){
  const offset=(p,sign)=>({x:p.x-sign*dz*half/L,z:p.z+sign*dx*half/L});
  return [offset(a,1),offset(b,1),offset(b,-1),offset(a,-1)];
 }
+function panelBottomOf(e){
+ return e?.panelType&&Number.isFinite(e.panelBottom)&&e.panelBottom>0?e.panelBottom:0;
+}
+function panelTopOf(e){
+ return panelBottomOf(e)+(e?.height??0);
+}
+function railLevels(e){
+ if(!e||(e.meshOnly===true&&e.style!=='gate'&&e.type!=='gate'))return [];
+ const n=e.railCount??2;if(n<=0)return [];
+ const pBottom=panelBottomOf(e),custom=Boolean(e.panelType);
+ const top=custom&&Number.isFinite(e.railTop)?e.railTop:pBottom+e.height-.025;
+ if(n===1)return [top];
+ const low=custom&&Number.isFinite(e.railBottom)?e.railBottom:pBottom+.18;
+ const lo=Math.min(low,top),hi=Math.max(low,top);
+ return Array.from({length:n},(_,i)=>lo+(hi-lo)*i/(n-1));
+}
+function railHeightSummary(e){
+ if(!e?.panelType||e.meshOnly||e.existing||(e.railCount??2)===0)return '';
+ if(e.railBottom==null&&e.railTop==null)return '';
+ const ys=railLevels(e);if(!ys.length)return '';
+ if(ys.length===1)return '離地 '+toCm(ys[0])+' cm';
+ return '下 '+toCm(ys[0])+' cm～上 '+toCm(ys[ys.length-1])+' cm'+(ys.length>2?'（中間等分）':'');
+}
 function panelInfo(e){
  if(!e.panelType)return null;
- const board=boards[e.panelType],gap=e.panelGap??3;
+ const board=boards[e.panelType],gap=e.panelGap??3,bottomCm=toCm(panelBottomOf(e));
  const size='寬 '+board.width+' cm'+(board.thickness?'、厚 '+board.thickness+' cm':'');
- return {...board,gap,size,label:board.name+'（'+size+'）／間隙 '+gap+' cm'};
+ return {...board,gap,bottomCm,size,label:board.name+'（'+size+'）／間隙 '+gap+' cm'+(bottomCm>0?'／離地 '+bottomCm+' cm':'')};
 }
 // Centre whole boards in each clear span. No end cuts or wastage inferred.
 function boardLayout(e,span){
@@ -228,7 +254,7 @@ function setBayOption(e,key,on){
 }
 const stock=e=>e.railLength??3;
 const active=e=>e.style!=='gate'&&!e.meshOnly&&!e.existing&&(e.railCount??2)>0;
-const levels=e=>{const n=e.railCount??2;return n===1?[e.height-.025]:Array.from({length:n},(_,i)=>.05+(e.height-.075)*i/(n-1))};
+const levels=railLevels;
 const postBandCount=height=>Math.ceil((height??1.8)*2-1e-8);
 function railGroups(s,specs=s.edges){
  const groups=new Map();
@@ -446,5 +472,5 @@ function gateTopFillInfo(s,e){
  if(!ref||ref.height<=e.height+.005)return null;
  return {mode:'auto',bottom:e.height,top:ref.height,fillHeight:Number((ref.height-e.height).toFixed(3)),ref};
 }
-const api={bayPlan,cutProfiles,cutSizes,bayControls,setBayOption,toCm,defaultWallWidth,wallWidthCm,wallFootprint,panelInfo,boardLayout,boardRun,boardOrder,boardOrderRows,boardOrderText,validateKerf,defaultKerfMm,validateSection,railGroups,accessoryCount,isAdjustmentKey,bandSpec,parseBandKey,postBandCount,names,capNames,meshFixNames,gateTopFillInfo,gateTopFillRails};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
+const api={bayPlan,cutProfiles,cutSizes,bayControls,setBayOption,toCm,defaultWallWidth,wallWidthCm,wallFootprint,panelBottomOf,panelTopOf,railLevels,railHeightSummary,panelInfo,boardLayout,boardRun,boardOrder,boardOrderRows,boardOrderText,validateKerf,defaultKerfMm,validateSection,railGroups,accessoryCount,isAdjustmentKey,bandSpec,parseBandKey,postBandCount,names,capNames,meshFixNames,gateTopFillInfo,gateTopFillRails};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
 })(globalThis);

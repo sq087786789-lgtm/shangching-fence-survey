@@ -8,9 +8,21 @@
 
 ## 當前穩定基準與維護紅線速查
 
-- **分支與基準**：`main`，前次已發布功能基準為 `e74faaa`（2026-12-17 逐段兩端均分）；本次新增 `2026-12-21` 工作室橫桿數量卡與立柱／橫桿分規格束夾顯示。本機原有 `2026-12-18` 規則整理與交接瘦身變動完整保留。
+- **分支與基準**：`main`，前次已發布功能基準為 `1169c33`（2026-12-21 合併端點工具列／隱藏狀態列／放大畫布）；本次新增 `2026-12-23` 柵欄圍籬板底離地高度與橫桿上下排高度調整。本機原有 `2026-12-18` 規則整理與交接瘦身變動完整保留。
 - **驗證指令**：`node --check app.js`、`node test.cjs`、`node drive-test.cjs`、`node build-handoff.cjs`、`git diff --check`。
 - **核心紅線（詳見 [AGENTS.md](AGENTS.md)）**：菱形網按公尺計價不乘高；舊案 JSON 相容；客戶簡版無價；排柱共用 `fence-materials.js` 的 `bayPlan`；Drive 只用 `drive.file` 與 `If-Match` 防覆寫；不提交勘查個資／照片／`work/`／`Run-LocalChecks.cmd`。
+
+## 2026-12-23 柵欄圍籬板底離地高度與橫桿上下排高度調整
+
+- **改動範圍**：
+  - `fence-materials.js`：新增並匯出 `panelBottomOf(e)`、`panelTopOf(e)`、`railLevels(e)`、`railHeightSummary(e)`；支援選填 `panelBottom`（0～6 m，介面填 cm）、`railBottom`／`railTop`（0～10 m，介面填 cm，留空自動，2～4 排中間等分、1 排設單根高度、上下顛倒自動對調）。`panelInfo(e)` 僅於離地 > 0 時附加「／離地 X cm」；`accessoryCount` 共用 `railLevels(e)` 依實際橫桿高度判斷共柱橫通／轉角／尾夾。訂料試算（`boardRun`／`boardOrder`）與報價維持不變。
+  - `reference-drawing.js`：CAD 正面圖板片依 `panelBottom` 抬高並標示 `data-board-bottom` 與左側離地／板高分段尺寸線；橫桿標示 `data-rail-level`；規格卡與標題補入「板底離地」「橫桿高度」；既有牆頂端離地與既有立柱高度改依 `panelTopOf` 繪製。
+  - `studio.html`：`#panelFields` 新增 `#panelBottom`（木板／板材離地高度 cm）與 `#panelRailHeights`（`#railBottom`、`#railTop`、即時摘要 `#railHeightsInfo`、`#resetRailHeights` 恢復預設）；`drawBoards` 支援抬高與塑木板底面、`fit()` 與 `hits` 納入板頂／橫桿高、`commitEditor` 捕捉未離欄輸入、`exportDesign`／`specColumns`／`specRows`／CSV 補入 `panelBottom` 與 `railHeights`；保留 `railLevels`／`panel` 單行函式與 VM 切段相容。
+  - `app.js`、`confirmation.js`、`index.html`：勘查表柵欄與橫桿區同步支援三欄位、即時高度摘要、短柱警告、`design()` 傳遞及舊案相容；確認單線稿分組、工法與注意事項同步更新；快取參數升至 `?v=picket-heights-1`。
+- **驗證與檢查**：
+  - `node --check`（4 核心檔）、`node test.cjs`（含新增板底離地、橫桿 1～4 排等分／單邊／顛倒、驗證邊界、報價與訂料不變、共柱配件高度分離、3D `drawBoards`、CAD SVG、勘查表與確認單分組測試）、`node drive-test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261223-102234-688.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過。
+  - 隔離本機 Chrome CDP 實測（無未捕獲例外）：`studio.html` 桌機 `1280×800`（35／95／155 cm 等分、烤漆浪板切換保留 20 cm、CAD 屬性與截圖目視核對、重整持久化、恢復預設＋復原／重做、1 排橫桿）、手機 `390×844` 無水平溢位（`sw=390, iw=390`）；`index.html` 手機 `390×844`（無水平溢位、嵌入 `studio.html?embed=1` 同步收到 `{pb:0.2,rb:0.35,rt:1.55}`、客戶確認單顯示離地 20 cm 與橫桿範圍）。未測實體手機或真實雲端案件。
+- **發布與回復**：依 `2026-12-14` 授權於重建 AI 索引後提交並推送 `main` 發布 GitHub Pages，另核對線上頁面。若需回復，可 `git revert` 本次提交並重跑 `node build-handoff.cjs`；保留既有未追蹤 `Run-LocalChecks.cmd`。
 
 ## 2026-12-21 工作室橫桿數量卡與分規格束夾顯示
 
