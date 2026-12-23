@@ -31,6 +31,11 @@
 - `test.cjs`：補上 `height=1.2m, panelBottom=0.45m, depth=0.3m` 防重疊座標與 `.dimLabel` 斷言。
 - 驗證：`node --check reference-drawing.js`、`node test.cjs`、`node drive-test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261223-104017-728.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過；隔離 Chrome CDP 驗證並目視確認完整 CAD 正面圖零重疊、工作室 `1280×800`／`1920×900`／`960×720` 無畫布遮擋統計卡、`390×844` 無水平溢位。
 
+### 2026-12-23 追加 2：移除底部示意提示、配件與訂料試算放大並排、左側配置卡片放大
+
+- `studio.html`：移除「提案示意用。預設規格可修改；柱距、配件及門片間隙以實際製作確認。材料數量為幾何估算。」；將 `#accessoryQuick` 與 `#boardOrderBox` 合併至 `.note.summaryStrip`（`15px`、`flex-wrap` 同排顯示，展開明細時自動獨佔整列）；放大桌機左側欄（`>=1101 px` 為 `206 px`、`851–1100 px` 為 `178 px`）與 `.palette` 卡片（`padding:14px 12px`、圖示 `24px`、標題 `16px`、`eyebrow` `13px`）。
+- 驗證：`node test.cjs`、`node drive-test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261223-104254-648.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過；隔離 Chrome CDP 驗證 `1920×900` 同排（`accTop=boxTop=874`、`15px`、已移除提示）、`1280×800` 左側 9 卡皆單行不折行（`16px`／`24px`）、`960×720` 無遮擋統計卡、`390×844` 無水平溢位。
+
 ## 2026-12-21 工作室橫桿數量卡與分規格束夾顯示
 
 - **改動範圍**：
