@@ -36,6 +36,11 @@
 - `studio.html`：移除「提案示意用。預設規格可修改；柱距、配件及門片間隙以實際製作確認。材料數量為幾何估算。」；將 `#accessoryQuick` 與 `#boardOrderBox` 合併至 `.note.summaryStrip`（`15px`、`flex-wrap` 同排顯示，展開明細時自動獨佔整列）；放大桌機左側欄（`>=1101 px` 為 `206 px`、`851–1100 px` 為 `178 px`）與 `.palette` 卡片（`padding:14px 12px`、圖示 `24px`、標題 `16px`、`eyebrow` `13px`）。
 - 驗證：`node test.cjs`、`node drive-test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261223-104254-648.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過；隔離 Chrome CDP 驗證 `1920×900` 同排（`accTop=boxTop=874`、`15px`、已移除提示）、`1280×800` 左側 9 卡皆單行不折行（`16px`／`24px`）、`960×720` 無遮擋統計卡、`390×844` 無水平溢位。
 
+### 2026-12-23 追加 3：圍籬橫桿標籤簡化為「橫桿／邊長」並啟用常用規格選單＋其他自訂
+
+- `studio.html`：圍籬模式下將「橫桿／門框形式」「邊長／外徑 mm」簡化為「橫桿」「邊長」（大門維持「管材大小 mm」）；啟用 `#gateFrameDiaPreset` 下拉選單（含 `25.4、31.8、34、38、42.7、48.6、60.5、76.3、89.1、101、114 mm` 及「其他／自訂」），選預設值隱藏 `#railDia`、選其他或載入自訂值才展開（`margin-top:6px`），零橫桿時同步停用。
+- 驗證：`node test.cjs`、`node drive-test.cjs`、`Run-LocalChecks.cmd`（`FenceSurvey-20261223-123024-861.json`）、`git -c core.whitespace=cr-at-eol diff --check` 全通過；隔離 Chrome CDP 實測並目視確認圍籬初始化 `railDia=30` 自動展開、切 `60.5 mm` 收合、選其他輸入 `50.8` 保留、切大門仍顯示「管材大小 mm」。
+
 ## 2026-12-21 工作室橫桿數量卡與分規格束夾顯示
 
 - **改動範圍**：
