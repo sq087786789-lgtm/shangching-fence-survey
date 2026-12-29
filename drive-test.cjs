@@ -124,8 +124,7 @@ async function run(){
  assert.equal(surveyUpdated.id,surveySaved.id);assert.equal(surveyUpdated.updated,true);
  const marked=await studioStore.load(surveyUpdated.id);
  assert.equal(marked.design.edges[0].indoorSide,-1);
- assert.equal(marked.segments[0].indoorSide,-1);
- assert.equal(marked.segments[0].indoorAnchor,true);
+ assert.equal(marked.segments[0].indoorSide,undefined);
  assert.equal(marked.segments[0].length,surveyCase.segments[0].length);
  ctx.window.studioCloudBridge.reset();
  assert.equal(driveStartConfig.getIdentity().cloudCase,null);assert.ok(caseChangedCalls>=2);assert.equal(resetFolderCalls,1,'studioCloudBridge.reset must invoke resetToDefaultFolder');

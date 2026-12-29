@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');let src=fs.readFileSync(require('path').join(__dirname,'app.js'),'utf8');src=src.slice(0,src.indexOf("document.addEventListener('change'"));src+='\n globalThis.api={fresh,design,estimate,lines,quote,validate,migrate,validatePhotos,blankDesign,insertSegment,removeSegment,restoreSegment,set:x=>data=x};';const context={sqFenceMaterials:require('./fence-materials.js'),document:{getElementById:()=>({})},localStorage:{getItem:()=>null},structuredClone};vm.createContext(context);vm.runInContext(src,context);const a=context.api;let x=a.fresh();x.segments[1].base='buried';x.segments[2].base='buried';x.segments[0].length=150;x.segments[0].base='direct';x.segments[0].meshChoice='正2英吋';x.segments[0].mesh=50.8;x.segments[0].excavator='需要怪手';a.validate(x);a.set(x);assert.equal(a.estimate().total,166);assert.equal(a.estimate().posts,83);assert.equal(a.estimate().direct,76);const d=a.design();assert.equal(d.nodes[1].x,150);assert.equal(d.edges[0].meshChoice,'正2英吋');assert.equal(d.edges[0].base,'direct');assert.equal(d.edges[0].depth,.5);assert.equal(d.edges[0].excavator,'需要怪手');x.segments=Array.from({length:100},(_,i)=>({...a.fresh().segments[0],length:5,turn:i%2?37:-22}));a.validate(x);a.set(x);assert.equal(a.design().edges.length,100);assert.equal(a.estimate().total,500);const old=a.fresh();delete old.segments[0].meshChoice;old.segments[0].depth=.45;delete old.rates.direct;const restored=a.migrate(old);assert.equal(restored.segments[0].depth,.45);assert.equal(restored.rates.direct,0);console.log('PASS long route, 100 bends, direct burial, mesh names, excavator export, preservation of old drafts');
-require('./quote-photo-test.cjs');require('./material-test.cjs');require('./quote-units-test.cjs');require('./mesh-presets-test.cjs');require('./height-scale-test.cjs');require('./gate-frame-test.cjs');require('./indoor-test.cjs');require('./studio-output-test.cjs');require('./confirmation-share-test.cjs');require('./fitting-library-test.cjs');require('./output-compression-test.cjs');require('./gate-parameters-test.cjs');require('./gate-top-fill-test.cjs');
+require('./quote-photo-test.cjs');require('./material-test.cjs');require('./quote-units-test.cjs');require('./mesh-presets-test.cjs');require('./height-scale-test.cjs');require('./gate-frame-test.cjs');require('./gate-arc-test.cjs');require('./studio-output-test.cjs');require('./confirmation-share-test.cjs');require('./fitting-library-test.cjs');require('./output-compression-test.cjs');require('./gate-parameters-test.cjs');require('./gate-top-fill-test.cjs');
 let byLength=a.fresh();byLength.segments[0].length=150;byLength.segments[1].length=20;a.set(byLength);assert.equal(a.estimate().mesh,170);byLength.segments[0].height=3;byLength.segments[1].height=1.2;assert.equal(a.estimate().mesh,170);console.log('PASS: mesh counts 170m, excludes gate, unchanged when heights differ');
 
 const machine=a.fresh();a.set(machine);const initial=a.quote().total;assert.ok(!a.lines().some(line=>line.key==='excavatorTransport'));machine.pricing.excavatorShifts=1.5;machine.pricing.excavatorRate=8000;machine.pricing.excavatorTransport=3000;machine.segments[0].excavator='需要怪手';machine.segments[1].excavator='需要怪手';assert.equal(a.quote().excavatorSubtotal,15000);assert.equal(a.lines().find(line=>line.key==='excavatorTransport').rate,3000);assert.equal(a.quote().total-initial,15750);assert.equal(a.lines().filter(l=>l.key==='excavatorWork')[0].qty,1.5);const legacy=a.fresh();delete legacy.pricing.excavatorShifts;delete legacy.pricing.excavatorRate;delete legacy.pricing.excavatorTransport;legacy.pricing.extra=900;assert.equal(a.migrate(legacy).pricing.extra,900);assert.equal(legacy.pricing.excavatorShifts,0);const loaded=JSON.parse(JSON.stringify(machine));a.set(a.validate(a.migrate(loaded)));assert.equal(a.quote().excavatorSubtotal,15000);machine.pricing.excavatorRate=-1;assert.throws(()=>a.validate(machine));console.log('PASS excavator half shift, transport, tax, no duplicate segment charging, old file migration and round trip');
@@ -120,25 +120,24 @@ async function checkStudioAutoJoin(design){
  assert.equal(messages.length,0);assert.equal(writes.length,0);
  pointer('up',3.8);assert.ok(joined());assert.equal(run('gateDisplayedWidth(state.edges[1])'),1.5);
  assert.deepStrictEqual(messages,['已自動接合，立柱少了 1 支。']);checkUndo(pair);
- // A marked fence meets a gate running in the opposite direction (B to B).
+ // Older cases may still carry hidden side marks. Joining never uses or rewrites them.
  const marked=structuredClone(pair);
  Object.assign(marked.edges[0],{indoorSide:1,indoorAnchor:true});
  Object.assign(marked.edges[1],{a:3,b:2,direction:1});
  reset(marked);pointer('down',3.4);pointer('move',3.9);
- assert.equal(run('state.edges[1].indoorSide'),undefined);
  pointer('up',3.9);
  const [fence,gate]=snapshot().edges;
  assert.equal(fence.b,gate.b);assert.equal(fence.indoorAnchor,true);
- assert.equal(gate.indoorSide,-1);assert.equal(gate.direction,1);
+ assert.equal(fence.indoorSide,1);assert.equal(gate.indoorSide,undefined);assert.equal(gate.direction,1);
  assert.equal(run('gateDisplayedWidth(state.edges[1])'),1.5);
  assert.deepStrictEqual(messages,['已自動接合，立柱少了 1 支。']);checkUndo(marked);
  const extension=structuredClone(design);
  Object.assign(extension.edges[2],{indoorSide:-1,indoorAnchor:true});
  reset(extension,2);fields.extend.onclick();
- assert.deepStrictEqual(snapshot().edges.map(e=>e.indoorSide),[-1,-1,-1,-1]);
+ assert.deepStrictEqual(snapshot().edges.map(e=>e.indoorSide),[undefined,undefined,-1,undefined]);
  assert.equal(snapshot().edges[1].direction,1);
  assert.deepStrictEqual(messages,['已自動接合，立柱少了 2 支。']);checkUndo(extension);
- console.log('PASS studio automatic joins preserve gate swing and propagate indoor markings on release and extension with one undo');
+ console.log('PASS studio automatic joins preserve gate swing and leave older side marks alone on release and extension with one undo');
  reset(pair);pointer('down',3.4);pointer('move',3.9);pointer('cancel',3.9);
  assert.deepStrictEqual(snapshot(),pair);assert.equal(run('history.length'),0);
  reset(pair);run('scale=40');pointer('down',3.4);pointer('move',3.7);pointer('up',3.7);

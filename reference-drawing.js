@@ -16,48 +16,6 @@ function swingGateLeaves(s,e,plan=false,opening=e.angle??0){
   return {hinge,end};
  });
 }
-// indoorSide is the direction value that opens toward the marked side.
-// When two A ends or two B ends meet, the next edge runs backwards.
-function indoorGroups(s){
- const joints=new Map(),seen=new Set(),groups=[];
- for(const e of s.edges)for(const id of [e.a,e.b]){
-  if(!joints.has(id))joints.set(id,[]);
-  joints.get(id).push(e);
- }
- for(const seed of s.edges){
-  if(seen.has(seed))continue;
-  const group=new Map([[seed,1]]);
-  for(const [edge,sign] of group){
-   seen.add(edge);
-   for(const id of [edge.a,edge.b])for(const next of joints.get(id)){
-    if(!group.has(next))group.set(next,edge.a===next.a||edge.b===next.b?-sign:sign);
-   }
-  }
-  groups.push(group);
- }
- return groups;
-}
-function setIndoor(group,edge,side){
- const orientation=side*group.get(edge);
- for(const [e,sign] of group){
-  e.indoorSide=orientation*sign;
-  if(e===edge)e.indoorAnchor=true;
-  else delete e.indoorAnchor;
- }
-}
-function indoorAt(s,p){
- let nearest=null,best=Infinity;
- for(const e of s.edges){
-  const a=s.nodes[e.a],b=s.nodes[e.b],dx=b.x-a.x,dz=b.z-a.z;
-  const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz)));
-  const dist=Math.hypot(p.x-a.x-t*dx,p.z-a.z-t*dz);
-  if(dist>=best)continue;
-  best=dist;
-  const cross=dx*(p.z-a.z)-dz*(p.x-a.x);
-  nearest=Math.abs(cross)<1e-7?null:{edge:e,side:-Math.sign(cross)};
- }
- return nearest;
-}
 // A closed gate still shows its quarter-turn clearance. Never change the leaf angle.
 function swingArcs(s,e,plan=false){
  if(e.style!=='gate'||e.gateType==='sliding')return [];
@@ -68,182 +26,15 @@ function swingArcs(s,e,plan=false){
  }
  return paths;
 }
-// Find the nearest clear row when a dimension would cover an arrowhead.
+// Find the nearest clear row when a dimension would cover a swing arc end or a bay mark.
 function dimensionRow(box,occupied,top,bottom){
  const overlaps=(y,b)=>Math.abs(box.x-b.x)<(box.w+b.w)/2+2&&Math.abs(y-b.y)<(box.h+b.h)/2+2;
- if(!occupied.some(b=>b.arrow&&overlaps(box.y,b)))return box.y;
+ if(!occupied.some(b=>b.avoid&&overlaps(box.y,b)))return box.y;
  for(let i=1;i<=12;i++)for(const sign of [1,-1]){
   const y=box.y+sign*i*8;
   if(y-box.h/2>=top&&y+box.h/2<=bottom&&!occupied.some(b=>overlaps(y,b)))return y;
  }
  return box.y;
-}
-function arrowHead(path){
- const p=path.at(-1),q=path.at(-3),angle=Math.atan2(p.y-q.y,p.x-q.x);
- return [p,...[-.48,.48].map(t=>({x:p.x-10*Math.cos(angle+t),y:p.y-10*Math.sin(angle+t)}))];
-}
-// Projected ground preserves containment. Weight each edge by its marked direction
-// so reversed A/B ends and swapping a whole loop both work without reordering it.
-function groundRegion(s,group,project,ground){
- const degree=new Map(),edges=[...group.keys()];
- let area=0;
- const boundary=edges.map(e=>{
-  for(const id of [e.a,e.b])degree.set(id,(degree.get(id)||0)+1);
-  const a=project(s.nodes[e.a]),b=project(s.nodes[e.b]);
-  area-=e.indoorSide*(a.x*b.y-a.y*b.x);
-  return {a,b};
- });
- const ends=[...degree].filter(([,n])=>n===1).map(([id])=>s.nodes[id]);
- // The survey can close a route with a separate final node at the start position.
- const closed=edges.length>=3&&[...degree.values()].every(n=>n<=2)&&
-  (!ends.length||ends.length===2&&Math.hypot(ends[0].x-ends[1].x,ends[0].z-ends[1].z)<1e-7);
- if(closed&&area){
-  const inside=Math.sign(area);
-  function sideAt({x,y}){
-   let odd=false;
-   for(const {a,b} of boundary){
-    if(x>=Math.min(a.x,b.x)&&x<=Math.max(a.x,b.x)&&y>=Math.min(a.y,b.y)&&y<=Math.max(a.y,b.y)&&
-     Math.abs((x-a.x)*(b.y-a.y)-(y-a.y)*(b.x-a.x))<1e-7)return 0;
-    if((a.y>y)!==(b.y>y)&&x<a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y))odd=!odd;
-   }
-   return odd?inside:-inside;
-  }
-  return {inside,sideAt};
- }
- // Use the same nearest segment as a tap on the ground. CAD has uniform scale.
- const route={edges,nodes:ground?s.nodes:s.nodes.map(p=>{const {x,y}=project(p);return {x,z:y};})};
- return {sideAt({x,y}){
-  const hit=indoorAt(route,ground?ground(x,y):{x,z:y});
-  return hit?hit.edge.indoorSide*hit.side:0;
- }};
-}
-// Project first so the labels stay upright. Reserve dimension and control rectangles.
-function groundLabels(s,indices,project,bounds,occupied,touch=false,cad=false,ground){
- const result=[];
- const segments=indices.map(i=>{
-  const e=s.edges[i],a=project(s.nodes[e.a]),b=project(s.nodes[e.b]);
-  const len=Math.hypot(b.x-a.x,b.y-a.y)||1;
-  for(const p of [a,b])occupied.push({...p,w:32,h:32});
-  return {e,a,b,len,ux:(b.x-a.x)/len,uy:(b.y-a.y)/len};
- });
- function free(r){
-  return r.x-r.w/2>=bounds.left&&r.x+r.w/2<=bounds.right&&r.y-r.h/2>=bounds.top&&r.y+r.h/2<=bounds.bottom
-   &&!occupied.some(b=>Math.abs(r.x-b.x)<(r.w+b.w)/2+2&&Math.abs(r.y-b.y)<(r.h+b.h)/2+2);
- }
- function keep(r){
-  occupied.push(r);result.push(r);
-  if(r.target&&!r.gate)occupied.push({...r.target,w:6,h:6});
-  return true;
- }
- // Clip a fence to the painted badge's height. Its touch area can be taller.
- function fenceSpan({a,b},y,halfHeight){
-  if(y+halfHeight<Math.min(a.y,b.y)||y-halfHeight>Math.max(a.y,b.y))return null;
-  if(a.y===b.y)return [Math.min(a.x,b.x),Math.max(a.x,b.x)];
-  const at=row=>a.x+(b.x-a.x)*Math.max(0,Math.min(1,(row-a.y)/(b.y-a.y)));
-  const x1=at(y-halfHeight),x2=at(y+halfHeight);
-  return [Math.min(x1,x2),Math.max(x1,x2)];
- }
- // Search whole clear intervals, starting in the middle, before using a leader.
- function insideSpace(region,w,h,halfHeight){
-  const points=region.lines.flatMap(l=>[l.a,l.b]),ys=points.map(p=>p.y);
-  const top=Math.max(bounds.top+h/2,Math.min(...ys)+halfHeight),bottom=Math.min(bounds.bottom-h/2,Math.max(...ys)-halfHeight);
-  const middle=(top+bottom)/2;
-  for(let i=0;i<=bottom-top;i++){
-   const y=middle+(i%2?(i+1)/2:-i/2),blocked=[];
-   for(const b of occupied)if(Math.abs(y-b.y)<(h+b.h)/2+2)blocked.push([b.x-b.w/2-2,b.x+b.w/2+2]);
-   for(const line of region.lines){
-    const span=fenceSpan(line,y,halfHeight);
-    if(span)blocked.push(span);
-   }
-   blocked.sort((a,b)=>a[0]-b[0]);
-   let start=bounds.left;
-   for(const [left,right] of blocked.concat([[bounds.right,bounds.right]])){
-    const end=Math.min(left,bounds.right);
-    if(end-start>w){
-     const p={x:(start+end)/2,y};
-     if(region.sideAt(p)===region.inside)return p;
-    }
-    start=Math.max(start,right);
-    if(start>=bounds.right)break;
-   }
-  }
- }
-
- function callout(line,text,side,target,gate=false){
-  if(target.x<bounds.left||target.x>bounds.right||target.y<bounds.top||target.y>bounds.bottom)return false;
-  const {e,ux,uy}=line,w=gate?92:56,h=touch&&!gate?44:26;
-  for(let radius=gate?36:48;radius<320;radius+=12){
-   for(let i=0;i<24;i++){
-    const theta=Math.atan2(-side*ux,side*uy)+Math.ceil(i/2)*(i%2?1:-1)*Math.PI/12;
-    const r={x:target.x+Math.cos(theta)*radius,y:target.y+Math.sin(theta)*radius,w,h,text,e,gate,side,target};
-    if(free(r))return keep(r);
-   }
-  }
-  return false;
- }
- function groundCallout(region,text,sign){
-  let fallback;
-  for(const line of region.lines){
-   const {a,b,e,ux,uy}=line,side=sign*e.indoorSide;
-   // A fixed offset can cross both walls of a narrow yard.
-   for(const gap of [12,8,4,2,1,.5,.1,.01])for(const t of [.5,.3,.7,.15,.85]){
-    const p={x:a.x+t*(b.x-a.x)+side*uy*gap,y:a.y+t*(b.y-a.y)-side*ux*gap};
-    if(p.x<bounds.left||p.x>bounds.right||p.y<bounds.top||p.y>bounds.bottom||region.sideAt(p)!==sign)continue;
-    fallback??={line,side,p};
-    if(free({...p,w:6,h:6})&&callout(line,text,side,p))return;
-   }
-  }
-  if(fallback){
-   const {line,side,p}=fallback;
-   const clear=sign===region.inside?insideSpace(region,6,6,3):null;
-   callout(line,text,side,clear||p);
-  }
- }
- function place(line,text,side,region){
-  const gate=!region;
-  const {e,a,b,ux,uy,len}=line,w=gate?92:56,h=touch&&!gate?44:26;
-  const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
-  const tip=gate?project(swingGateLeaves(s,e,cad,Math.max(90,e.angle||0)*14/24)[0].end):mid;
-  const origin=gate?{x:(mid.x+tip.x)/2,y:(mid.y+tip.y)/2}:mid;
-  for(const gap of [6,18,34,52,76,104,140])for(const t of [0,-.23,.23,-.4,.4,-.65,.65]){
-   const offset=side*(gap+(Math.abs(uy)*w+Math.abs(ux)*h)/2);
-   const shift=t*Math.max(110,Math.min(300,len));
-   const r={x:origin.x+uy*offset+ux*shift,y:origin.y-ux*offset+uy*shift,w,h,text,e,gate,side};
-   if(!free(r))continue;
-   if(!gate&&(region.sideAt(r)!==side*e.indoorSide||region.lines.some(l=>{
-    const span=fenceSpan(l,r.y,cad?13:14);
-    return span&&r.x+w/2>=span[0]&&r.x-w/2<=span[1];
-   })))continue;
-   return keep(r);
-  }
-  return gate&&callout(line,text,side,tip,true);
- }
- for(const group of indoorGroups(s)){
-  const lines=segments.filter(l=>group.has(l.e)&&l.e.indoorSide)
-   .sort((a,b)=>Number(!!b.e.indoorAnchor)-Number(!!a.e.indoorAnchor)||b.len-a.len);
-  if(!lines.length)continue;
-  const region=groundRegion(s,group,project,ground);
-  region.lines=lines;
-  for(const sign of [1,-1]){
-   const text=sign===1?'室內':'室外';
-   if(sign!==region.inside&&lines.some(l=>place(l,text,sign*l.e.indoorSide,region)))continue;
-   if(sign===region.inside){
-    const {e}=lines[0],w=56,h=touch?44:26;
-    const p=insideSpace(region,w,h,cad?13:14);
-    if(p){keep({...p,w,h,text,e,side:sign*e.indoorSide,gate:false});continue;}
-   }
-   if(sign===region.inside&&lines.some(l=>place(l,text,sign*l.e.indoorSide,region)))continue;
-   groundCallout(region,text,sign);
-  }
- }
- for(const line of segments){
-  const {e}=line;
-  if(e.indoorSide&&e.style==='gate'&&e.gateType!=='sliding'){
-   const text=e.indoorSide===e.direction?'往室內開':'往室外開';
-   place(line,text,e.direction);
-  }
- }
- return result;
 }
 function cadEscape(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));}
 // Swing gate pattern based on the supplied site photo; visual members, not a cutting list.
@@ -479,10 +270,10 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
  if(options.plan){parts.push(txt(45,y,'B｜全案平面配置'));const planIndices=options.planIndices??s.edges.map((_,i)=>i);if(!planIndices.length||planIndices.some(i=>!Number.isInteger(i)||!s.edges[i]))throw Error('平面圖路段不正確');const endpoints=[...new Set(planIndices.flatMap(i=>[s.edges[i].a,s.edges[i].b]))].map(i=>s.nodes[i]),used=endpoints.concat(planIndices.flatMap(i=>{
    const e=s.edges[i];
    if(e.style==='gate'&&e.gateType!=='sliding')return swingArcs(s,e,true).flat().concat(swingGateLeaves(s,e,true).map(leaf=>leaf.end));
-   if(e.wallHeight)return materials.wallFootprint(e,s.nodes[e.a],s.nodes[e.b]);if(e.gateType!=='sliding')return [];const a=s.nodes[e.a],b=s.nodes[e.b],t=(e.slideOpen??0)/100*(e.direction??1);return [a,b].map(p=>({x:p.x+(b.x-a.x)*t,z:p.z+(b.z-a.z)*t}));})),xs=used.map(p=>p.x),zs=used.map(p=>p.z),minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs),marked=planIndices.some(i=>s.edges[i].indoorSide),planH=marked?440:320,scale=Math.min(870/Math.max(1,maxX-minX),(marked?260:200)/Math.max(1,maxZ-minZ)),cx=(minX+maxX)/2,cz=(minZ+maxZ)/2,point=p=>({x:550+(p.x-cx)*scale,y:y+(marked?220:145)+(p.z-cz)*scale});
+   if(e.wallHeight)return materials.wallFootprint(e,s.nodes[e.a],s.nodes[e.b]);if(e.gateType!=='sliding')return [];const a=s.nodes[e.a],b=s.nodes[e.b],t=(e.slideOpen??0)/100*(e.direction??1);return [a,b].map(p=>({x:p.x+(b.x-a.x)*t,z:p.z+(b.z-a.z)*t}));})),xs=used.map(p=>p.x),zs=used.map(p=>p.z),minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs),planH=320,scale=Math.min(870/Math.max(1,maxX-minX),200/Math.max(1,maxZ-minZ)),cx=(minX+maxX)/2,cz=(minZ+maxZ)/2,point=p=>({x:550+(p.x-cx)*scale,y:y+145+(p.z-cz)*scale});
   planTop=y+14;planBottom=y+planH-8;
   const arcs=new Map(planIndices.map(i=>[i,swingArcs(s,s.edges[i],true).map(path=>path.map(point))]));
-  planBoxes=[...arcs.values()].flat().map(path=>({...path.at(-1),w:16,h:16,arrow:true}));
+  planBoxes=[...arcs.values()].flat().map(path=>({...path.at(-1),w:16,h:16,avoid:true}));
   for(const i of planIndices){
    const edge=s.edges[i];if(!edge.wallHeight)continue;
    const footprint=materials.wallFootprint(edge,s.nodes[edge.a],s.nodes[edge.b]).map(point);
@@ -490,8 +281,7 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
   }
   for(const i of planIndices){const edge=s.edges[i],a=point(s.nodes[edge.a]),b=point(s.nodes[edge.b]);parts.push(line(a.x,a.y,b.x,b.y,edge.existing?'existing':edge.style==='gate'?'hidden':'outline'));parts.push(txt((a.x+b.x)/2,(a.y+b.y)/2-9,'第 '+(i+1)+' 段'+(edge.existing?' 既有'+(edge.style==='gate'?'門':'圍籬')+'（不施工）':'')+(edge.style==='gate'?(edge.gateType==='sliding'?' 推拉門':' 門'):edge.meshOnly?' 只裝網':edge.panelType?' 柵欄':'')+(dims&&edge.wallHeight&&outputEnabled(s,'wallHeight')?' 牆高 '+materials.toCm(edge.wallHeight)+' cm':'')+(dims&&edge.wallHeight&&outputEnabled(s,'wallWidth')?' 牆寬 '+materials.wallWidthCm(edge)+' cm':''),'dimension','middle'));if(edge.existing&&edge.note)parts.push(txt((a.x+b.x)/2,(a.y+b.y)/2+42,edge.note.length>50?edge.note.slice(0,50)+'…':edge.note,'dimension','middle'));if(dims&&outputEnabled(s,edge.style==='gate'?'gateWidth':'length'))parts.push(txt((a.x+b.x)/2,(a.y+b.y)/2+21,(edge.style==='gate'?(edge.gateWidthMode==='center'?'大門柱心距 '+m(length(edge,s)):'大門淨開口 '+m(length(edge,s)-edge.postDia/1000)):'圍籬長度 '+m(length(edge,s))),'dimension','middle'));if(edge.style==='gate'&&edge.gateType==='sliding'){const start=s.nodes[edge.a],end=s.nodes[edge.b],t=(edge.slideOpen??0)/100*(edge.direction??1),p=point({x:start.x+(end.x-start.x)*t,z:start.z+(end.z-start.z)*t}),q=point({x:end.x+(end.x-start.x)*t,z:end.z+(end.z-start.z)*t});parts.push(line(p.x,p.y,q.x,q.y),txt((p.x+q.x)/2,(p.y+q.y)/2-25,'推拉門 '+(edge.slideOpen??0)+'%','dimension','middle'));}else if(edge.style==='gate'){
    for(const pixels of arcs.get(i)){
-    const coords=ps=>ps.map(p=>p.x+','+p.y).join(' ');
-    parts.push(`<polyline data-swing-arc="true" points="${coords(pixels)}" fill="none" stroke="#a3440d" stroke-width="2" stroke-dasharray="6 3"/><polygon data-swing-arrow="true" points="${coords(arrowHead(pixels))}" fill="#a3440d"/>`);
+    parts.push(`<polyline data-swing-arc="true" points="${pixels.map(p=>p.x+','+p.y).join(' ')}" fill="none" stroke="#a3440d" stroke-width="2" stroke-dasharray="6 3"/>`);
    }
    for(const {hinge,end} of swingGateLeaves(s,edge,true)){
     const p=point(hinge),q=point(end);
@@ -499,13 +289,7 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
    }
   }else if(options.postMarkers===true){const {count:n,ratio}=materials.bayPlan(edge,length(edge,s));for(let k=1;k<n;k++){const p=point({x:s.nodes[edge.a].x+(s.nodes[edge.b].x-s.nodes[edge.a].x)*ratio(k),z:s.nodes[edge.a].z+(s.nodes[edge.b].z-s.nodes[edge.a].z)*ratio(k)});parts.push(`<circle class="outline" cx="${p.x}" cy="${p.y}" r="3"/>`);}}}
   if(options.postMarkers===true)for(const p of endpoints){const q=point(p);parts.push(`<circle class="post" cx="${q.x}" cy="${q.y}" r="4"/>`);}
-  const labels=groundLabels(s,planIndices,point,{left:32,right:1068,top:planTop,bottom:planBottom},planBoxes,false,true);
   planBoxes=null;
-  for(const {x,y,w,h,text,gate,target} of labels){
-   const color=gate?'#903806':text==='室內'?'#087443':'#374151';
-   if(target)parts.push(`<path d="M${x} ${y}L${target.x} ${target.y}" stroke="${color}"/><circle cx="${target.x}" cy="${target.y}" r="3" fill="${color}"/>`);
-   parts.push(`<g data-ground-label="true"><rect x="${x-w/2}" y="${y-h/2}" rx="7" width="${w}" height="${h}" fill="${gate?"white":color}" stroke="${color}"/><text x="${x}" y="${y+(gate?5:6)}" text-anchor="middle" style="font-size:${gate?15:18}px;font-weight:bold;fill:${gate?color:"white"}">${text}</text></g>`);
-  }
   y+=planH;panels.push('B');
  }
  if(options.baseDetail===true){
@@ -604,7 +388,7 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><title>${cadEscape(s.name)} 參照線稿</title><defs><pattern id="diamond" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M-8 0L8 16M0 -8L16 8M8 0L24 16M0 8L8 0M8 16L16 8" fill="none" stroke="#777" stroke-width=".4"/></pattern></defs><style>text{font-family:Microsoft JhengHei,Arial,sans-serif;fill:#111}.label{font-size:17px;font-weight:bold}.dimension{font-size:12px}.dimLabel{paint-order:stroke;stroke:white;stroke-width:4px;stroke-linejoin:round}.spec{font-size:12px}.specField{font-size:18px}.specCardTitle{font-size:17px;font-weight:bold;fill:#d97706}.specCardLabel{font-size:13px;fill:#64748b}.specCardValue{font-size:15px;font-weight:bold;fill:#17344d}.specCardHeight{font-size:16px;font-weight:bold;fill:#ef4444}.specCardBurial{font-size:15px;font-weight:bold;fill:#ea8a00}.specLegendTitle{font-size:15px;font-weight:bold;fill:#268bd2}.outline{fill:none;stroke:#111;stroke-width:1.2}.gateMember{fill:#fff;stroke:#111;stroke-width:.9}.existing{fill:none;stroke:#888;stroke-width:1.2;stroke-dasharray:6 4}.ground{stroke:#555;stroke-width:.7}.dim{fill:none;stroke:#333;stroke-width:.6}.hidden{fill:none;stroke:#333;stroke-width:1;stroke-dasharray:6 4}.post{fill:white;stroke:#111;stroke-width:1.2}.mesh{fill:url(#diamond);stroke:none}</style><rect width="100%" height="100%" fill="white"/><rect x="20" y="20" width="1060" height="${height-40}" fill="none" stroke="#111"/>${txt(45,53,'上慶企業社｜'+(s.name||'圍籬提案').slice(0,40)+'｜參照線稿')}${parts.join('')}</svg>`;
 }
 
-return {cadSVG,cadConnectionKind,cadFittingSymbol,gateFrameMembers,swingGateLeaves,swingArcs,arrowHead,dimensionRow,indoorGroups,indoorAt,setIndoor,groundRegion,groundLabels,gateTopFillInfo,specGroups};
+return {cadSVG,cadConnectionKind,cadFittingSymbol,gateFrameMembers,swingGateLeaves,swingArcs,dimensionRow,gateTopFillInfo,specGroups};
 }
 if(typeof module==='object'&&module.exports)module.exports=create;
 root.createFenceReference=create;
