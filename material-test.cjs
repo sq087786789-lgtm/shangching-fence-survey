@@ -192,6 +192,24 @@ console.log('PASS span quantity 12/3×2=8, per-segment rounding and spec groups,
  assert.ok(partsSec.rows.some(r=>r.name==='束夾（Ø30 mm）'&&r.qty===8));
  assert.ok(!fenceSec.rows.some(r=>r.name.includes('束夾')));
 
+ // 6b. Adjustment table rows: one row per accessory size, posts and rails labelled apart.
+ const sizeJob=(second,adj)=>({accessoryAdjustments:adj,nodes:[{x:0,z:0},{x:6,z:0},{x:6,z:4}],edges:[
+  {a:0,b:1,style:'clamp',height:1.8,spacing:2,railCount:2,postDia:60.5,railDia:48.6,topFix:'through',postCap:'rubber'},
+  {a:1,b:2,style:'clamp',height:1.8,spacing:2,railCount:2,postDia:60.5,railDia:48.6,topFix:'through',postCap:'rubber',...second}]});
+ const rowsOf=(second,adj)=>{const r=materials.accessoryCount(sizeJob(second,adj));for(const i of r.items)if(i.key!=='band')assert.equal(r.fittingRows.filter(x=>x.key===i.key).reduce((n,x)=>n+x.automatic,0),i.automatic,i.key);return {r,rows:key=>r.fittingRows.filter(x=>x.key===key).map(x=>[x.post,x.rail,x.automatic,x.adjustment,x.total,x.adjustKey])};};
+ let sz=rowsOf({},{through:2});
+ assert.deepEqual(sz.rows('through'),[['Ø60.5 mm','Ø48.6 mm',6,2,8,'through']],'one size keeps the original key');
+ sz=rowsOf({postDia:48.6,railDia:42.7},{through:2,through_p60p5r48p6:1});
+ assert.deepEqual(sz.rows('through'),[['Ø48.6 mm','Ø42.7 mm',2,0,2,'through_p48p6r42p7'],['Ø60.5 mm','Ø48.6 mm',4,1,5,'through_p60p5r48p6'],['','',0,2,2,'through']]);
+ assert.equal(sz.r.items.find(i=>i.key==='through').total,9);
+ assert.deepEqual(sz.rows('corner'),[['Ø60.5 mm','Ø48.6 mm',2,0,2,'corner']]);
+ assert.deepEqual(sz.rows('rubberCap').map(r=>r.slice(0,3)),[['Ø48.6 mm','',2],['Ø60.5 mm','',4]]);
+ sz=rowsOf({topFix:'ring',postCap:'ring',railDia:34},{});
+ assert.deepEqual(sz.rows('ring').map(r=>r.slice(0,3)),[['Ø60.5 mm','Ø34 mm',3]]);
+ assert.deepEqual(sz.rows('link').map(r=>r.slice(0,3)),[['','Ø34 mm',1]]);
+ for(const good of ['through','through_p60p5r48p6','link_r34','rubberCap_p50sq','tail_pur42p7'])assert.equal(materials.isAdjustmentKey(good),true,good);
+ for(const bad of ['through_','through_x','door_p60p5','link_r','__proto__'])assert.equal(materials.isAdjustmentKey(bad),false,bad);
+
  // 7. Validation & adjustment key guards (accepts new merged and legacy role keys).
  assert.equal(materials.isAdjustmentKey('band_48p6'),true);
  assert.equal(materials.isAdjustmentKey('band_post_48p6'),true);

@@ -748,6 +748,46 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
 }
 
 {
+ // 管子不裁切：柱心距＝管長＋兩端夾具；夾具長度依立柱粗細帶入，可自行改。
+ const m=require('./fence-materials.js'),job=a.blankDesign(),e=job.segments[0];a.set(job);
+ Object.assign(e,{length:9.6,spacing:2.1,railLength:3,railCount:2,postDia:60.5});
+ const cm=()=>{const p=m.bayPlan(e);return Array.from({length:p.count},(_,i)=>Math.round((p.at(i+1)-p.at(i))*1e4)/100)};
+ m.setBayOption(e,'stockMode',true);a.validate(job);
+ assert.equal(e.railLength,2,'2.1 m typed by hand goes back to the 2 m pipe');
+ assert.deepEqual(cm(),[210,210,210,210,120]);
+ assert.equal(m.bayPlan(e).label,'每跨 210 cm × 4 跨，最後一跨 120 cm（管子剩 110 cm）');
+ assert.deepEqual(m.cutSizes(e).map(x=>[x.pitch,x.cut,x.qty]),[[2100,2000,4],[1200,1100,1]]);
+ assert.equal(a.estimate().posts,6);
+ assert.deepEqual(a.estimate().railPieces.map(p=>p.qty),[10]);
+ assert.match(m.bayControls(e),/實際量過/);
+ for(const [dia,end,pitch] of [[42.7,5,2.1],[48.6,5,2.1],[60.5,5,2.1],[76.3,5.8,2.116],[89.1,6.5,2.13],[114,7.7,2.154]]){
+  e.postDia=dia;a.validate(job);
+  assert.equal(Math.round(m.clampEndOf(e)*1e4)/100,end);assert.equal(e.spacing,pitch);
+  assert.ok(m.clampEndOf(e)*1000>=dia/2+15.75,'pipe end clears the bolt beside the post');
+  assert.equal(/還沒量/.test(m.bayControls(e)),dia!==60.5);
+ }
+ e.postDia=60.5;m.setBayOption(e,'clampEnd','4.6');assert.equal(e.spacing,2.092);
+ e.postDia=89.1;a.validate(job);assert.equal(e.spacing,2.092,'a typed size stays when the post changes');
+ const saved=a.validate(a.migrate(JSON.parse(JSON.stringify(job)))).segments[0];
+ assert.deepEqual([saved.spanMode,saved.clampEnd,saved.spacing],['stock',.046,2.092]);
+ m.setBayOption(e,'clampEnd','');assert.equal(e.clampEnd,undefined);assert.equal(e.spacing,2.13);
+ assert.throws(()=>m.setBayOption(e,'clampEnd','40'));m.setBayOption(e,'clampEnd','');
+ assert.throws(()=>m.setBayOption(structuredClone(e),'stockPipe',''));
+ e.postDia=60.5;m.setBayOption(e,'stockPipe','3');assert.equal(e.spacing,3.1);m.setBayOption(e,'stockPipe','2');
+ e.length=21;assert.deepEqual(cm(),Array(10).fill(210));assert.match(m.bayControls(e),/每支管子都不用裁/);
+ e.length=4.25;assert.match(m.bayControls(e),/最後一跨太短/);
+ e.length=9.6;
+ const drawing=studioContext.window.cadTest(a.design(),0,{front:true,full:true});
+ assert.equal((drawing.match(/>210</g)||[]).length,4);assert.match(drawing,/>120</);
+ const n=a.insertSegment('fence');assert.deepEqual([job.segments[n].spanMode,job.segments[n].spacing],[undefined,2],'a new section starts from the pipe length');
+ m.setBayOption(e,'equalMode',true);assert.deepEqual([e.spanMode,e.spacing],['equal',2]);
+ // 其他模式的試切也依立柱粗細；沒有實量圖的尺寸不連到 170 mm 圖。
+ assert.match(m.bayControls(e),/看圖/);assert.equal(m.cutSizes(e)[0].cut,1820);
+ e.postDia=76.3;assert.equal(m.cutSizes(e)[0].cut,1804);assert.doesNotMatch(m.bayControls(e),/看圖/);assert.match(m.bayControls(e),/尚未實量/);
+ console.log('PASS uncut pipe bays, clamp length by post size, typed override, tail pipe, drawing labels and restore');
+}
+
+{
  const m=require('./fence-materials.js'),job=a.blankDesign(),e=job.segments[0];a.set(job);
  Object.assign(e,{spacing:3,length:36.5,railCount:2,postLength:2,meshFix:'band'});
  m.setBayOption(e,'endsMode',true);
