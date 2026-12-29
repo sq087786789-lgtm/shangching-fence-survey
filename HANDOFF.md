@@ -12,6 +12,14 @@
 - **驗證指令**：`node --check app.js`、`node test.cjs`、`node drive-test.cjs`、`node build-handoff.cjs`、`git diff --check`。
 - **核心紅線（詳見 [AGENTS.md](AGENTS.md)）**：菱形網按公尺計價不乘高；舊案 JSON 相容；客戶簡版無價；排柱共用 `fence-materials.js` 的 `bayPlan`；Drive 只用 `drive.file` 與 `If-Match` 防覆寫；不提交勘查個資／照片／`work/`／`Run-LocalChecks.cmd`。
 
+## 2026-12-30 發布：滑鼠右鍵拖曳平移畫面（AI Hub 的 Claude 改，Claude Code 檢查並發布）
+
+- **完成了什麼**　在圖上按住滑鼠右鍵拖曳就平移，任何操作模式、從空地／端點／線段／門段按下都可以，標室內時也可以。右鍵不選段、不改圖、不標室內、不增加復原紀錄，圖上不跳瀏覽器選單，圖以外照舊。左鍵、滾輪與觸控的程式沒有動。操作提示加「右鍵拖曳平移」，手機也會看到這句。勘查表嵌入圖同步，studio.html 載入版本改為 right-pan-1。
+- **用了哪些檔案**　studio.html 的 pointerdown 對右鍵另建 camera／pan 拖曳（edge 為 -1，放開時不會選段），contextmenu 只擋從圖上按下的右鍵。app.js 與 index.html 只換載入版本。直接讀差異與相關函式，未用 CodeGraph。
+- **檢查**　15 個測試檔全過，但沒有一個測到右鍵。另以隔離、不連網的 Chrome 1440×900 送滑鼠事件實測：立體與平面、各模式四種起點、標室內中、只按不拖、拖到圖外、嵌入圖，以及左鍵平移、旋轉、拖端點，皆正常。393×852 只看提示與版面。
+- **風險與待辦**　未用實體滑鼠與手機試。左鍵拖到一半再加按右鍵沒有測。右鍵尚無自動測試，之後改 pointerdown 要手動再試。
+- **回復**　以 git revert 還原本次提交，執行 node build-handoff.cjs 後推送。交接已改過，AI Hub 的「還原」不再適用。
+
 ## 2026-12-30 發布：大門內外開、室內／室外標示、立柱自動併（Claude Code）
 
 - **完成了什麼**　把下面 12/29～12/30 四批離線修改一起發布。使用者要求兩件都換上、合好、測過，連同大門內外開對調一起更新網站。
