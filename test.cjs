@@ -420,11 +420,34 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
   handlers.pointerdown(event({x:20,y:5}));handlers.pointercancel();assert.equal(vm.runInContext('selected',scene),index);
  }
  scene.fit=()=>{};fields.three={classList:{toggle(){}}};fields.plan={classList:{toggle(){}}};
- vm.runInContext(actual(['setView']).split("}$('sceneZoomIn')")[0]+'}\n'+actual(['setInteraction'])+'\n'+studioScript.match(/^\$\('panMode'\)\.onclick[^\n]+/m)[0],scene);
+ vm.runInContext(actual(['setView']).split("}$('sceneZoomIn')")[0]+'}\n'+actual(['setInteraction'])+'\n'+studioScript.match(/^\$\('editMode'\)\.onclick[^\n]+/m)[0],scene);
  reset('plan',1);fields.orbitMode.onclick();
  assert.equal(vm.runInContext('view',scene),'three');assert.equal(snapshot().mode,'orbit');
+ // No pan button: a left drag orbits in 3D and pans in plan, and editing can be left in either view.
+ assert.doesNotMatch(studio,/id="panMode"/);
+ fields.segmentEditor={classList:{add(){},remove(){}}};scene.setTimeout=()=>0;scene.window={matchMedia:()=>({matches:false})};scene.document.body={classList:{contains:()=>false}};
+ for(const [view,browse]of [['plan','pan'],['three','orbit']]){
+  vm.runInContext('setView('+JSON.stringify(view)+')',scene);assert.equal(snapshot().mode,browse);
+  fields.editMode.onclick();assert.equal(snapshot().mode,'edit');
+  fields.editMode.onclick();assert.equal(snapshot().mode,browse);
+  fields.editMode.onclick();vm.runInContext('setView('+JSON.stringify(view)+')',scene);assert.equal(snapshot().mode,'edit','changing the view keeps editing');
+  fields.editMode.onclick();
+ }
+ // The right button is the only pan in 3D. It must never select, edit or add history.
+ for(const view of ['three','plan'])for(const mode of ['pan','orbit','edit','turn']){
+  reset(view,1);
+  vm.runInContext('interactionMode='+JSON.stringify(mode)+';selected=0;pan={x:0,y:0};yaw=.3;pitch=.5',scene);
+  const before=snapshot(),t=target();
+  for(const start of [t.a,t.b,t.p,{x:3,y:3}]){
+   vm.runInContext('pan={x:0,y:0}',scene);
+   handlers.pointerdown({...event(start),button:2});assert.equal(snapshot().dragType,'camera');
+   handlers.pointermove({...event({x:start.x+40,y:start.y+25}),button:-1});handlers.pointerup({...event(start),button:2});
+   assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify([pan,yaw,pitch,selected])',scene)),[{x:40,y:25},.3,.5,0]);
+   assert.deepEqual(snapshot(),before,view+' '+mode);
+  }
+ }
  reset('three',1);
- console.log('PASS camera tap selection, drag and cancel separation, and explicit rotation from plan view');
+ console.log('PASS camera tap selection, drag and cancel separation, explicit rotation from plan view, leaving edit mode, and right-button pan in every mode');
  vm.runInContext('drawSlidingHandle()',scene);assert.equal(calls.painted,1);vm.runInContext('showControls=false;drawSlidingHandle()',scene);assert.equal(calls.painted,1);assert.equal(vm.runInContext('slidingGateAt(slidingHandlePoint(state.edges[selected]),true)',scene),-1);assert.equal(vm.runInContext('slidePercentageFromDrag({axis:{x:0,y:0},initial:30}, {x:0,y:0})',scene),30);
  vm.runInContext(studioScript.match(/^const lift=[^\n]+/m)[0],studioContext);
  const standalone={...input,nodes:[{x:-2,z:0},{x:2,z:0}],edges:[{...input.edges[index],a:0,b:1}]};for(const direction of [1,-1])for(const mode of ['three','plan']){
