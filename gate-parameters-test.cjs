@@ -14,6 +14,43 @@ function edit(key,value,pendingOpening=api.gateOpeningValue(gate)){
  handlers.change({target:{dataset:{key},value:String(value),validity:{valid:true},closest:selector=>selector==='.segment'?box:null}});
  assert.equal(api.get(),job,'a valid edit must not silently roll back to another object');
 }
+{
+ const ref=require('./reference-drawing.js')({}),angleInput={value:'0'};
+ const box={dataset:{index:'1'},querySelector:key=>key==='input[data-key="angle"]'?angleInput:null};
+ const choose=value=>handlers.change({target:{dataset:{key:'direction'},value:String(value),closest:()=>box}});
+ assert.equal(gate.direction,-1);
+ for(const kind of ['double','single']){
+  edit('componentStyle','gate-'+kind);
+  assert.equal(gate.angle,0);
+  choose(1);
+  assert.equal(Number(angleInput.value),45);
+  const outward=api.design();
+  assert.equal(outward.edges[1].angle,45);
+  assert.equal(outward.edges[1].direction,1);
+  for(const {hinge,end} of ref.swingGateLeaves(outward,outward.edges[1]))assert.ok(end.z<hinge.z);
+  edit('angle',67);
+  choose(-1);
+  const inward=api.design();
+  assert.equal(inward.edges[1].angle,67);
+  assert.equal(inward.edges[1].direction,-1);
+  for(const {hinge,end} of ref.swingGateLeaves(inward,inward.edges[1]))assert.ok(end.z>hinge.z);
+  edit('angle',0);
+  const saved=api.validate(api.migrate(JSON.parse(JSON.stringify(job))));
+  assert.equal(saved.segments[1].angle,0);
+  assert.equal(saved.segments[1].direction,-1);
+ }
+ edit('componentStyle','gate-sliding');
+ assert.equal(gate.direction,1);
+ choose(-1);
+ assert.equal(gate.direction,-1);
+ assert.equal(gate.angle,0);
+ choose(1);
+ assert.equal(gate.angle,0);
+ assert.equal(gate.direction,1);
+ edit('componentStyle','gate-double');
+ assert.equal(gate.direction,-1);
+ console.log('PASS survey direction edits open closed swing gates, preserve chosen angles and allow 0 degrees, sliding unaffected');
+}
 for(const kind of ['single','double','sliding']){edit('componentStyle','gate-'+kind);assert.equal(gate.gate,kind);assert.equal(api.design().edges[1].gateType,kind);assert.equal(api.gateOpeningValue(gate),4);}
 for(const diameter of [101,114,117.7,48.6,89.1]){edit('gatePostDia',diameter);assert.equal(api.gateOpeningValue(gate),4);assert.ok(Math.abs(gate.length-(4+diameter/1000))<1e-8);}
 // A typed opening must survive a different control change even before a blur event fires.

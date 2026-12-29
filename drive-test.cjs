@@ -96,6 +96,7 @@ async function run(){
    }
   }
  };
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'studio-bridge.js'),'utf8'),ctx);
  vm.runInNewContext(cloudScript,ctx);
  assert.ok(driveStartConfig,'surveyDrive.start should be invoked on studio.html');
  const studioMock=createDriveMock(),studioStore=createStore({fetch:studioMock.fetch,getToken:()=>'studio-token'});
@@ -116,10 +117,16 @@ async function run(){
  await driveStartConfig.restore(surveyLoaded);
  assert.equal(studioState.name,'勘場原案');
  studioState.name='勘場改3D版';
+ Object.assign(studioState.edges[0],{id:'s1',indoorSide:-1,indoorAnchor:true});
  const mergedSnap=await driveStartConfig.snapshot();
  assert.equal(mergedSnap.format,'sq-field-survey');assert.equal(mergedSnap.segments.length,1);assert.equal(mergedSnap.photos.length,1);assert.equal(mergedSnap.project.name,'勘場改3D版');assert.equal(mergedSnap.project.client,'陳小姐');assert.equal(mergedSnap.project.address,'潮州鎮');
  const surveyUpdated=await studioStore.save(mergedSnap,'root-test');
  assert.equal(surveyUpdated.id,surveySaved.id);assert.equal(surveyUpdated.updated,true);
+ const marked=await studioStore.load(surveyUpdated.id);
+ assert.equal(marked.design.edges[0].indoorSide,-1);
+ assert.equal(marked.segments[0].indoorSide,-1);
+ assert.equal(marked.segments[0].indoorAnchor,true);
+ assert.equal(marked.segments[0].length,surveyCase.segments[0].length);
  ctx.window.studioCloudBridge.reset();
  assert.equal(driveStartConfig.getIdentity().cloudCase,null);assert.ok(caseChangedCalls>=2);assert.equal(resetFolderCalls,1,'studioCloudBridge.reset must invoke resetToDefaultFolder');
  // UI integration test: drive.js connect / picker climb / resetToDefaultFolder / Save As

@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');let src=fs.readFileSync(require('path').join(__dirname,'app.js'),'utf8');src=src.slice(0,src.indexOf("document.addEventListener('change'"));src+='\n globalThis.api={fresh,design,estimate,lines,quote,validate,migrate,validatePhotos,blankDesign,insertSegment,removeSegment,restoreSegment,set:x=>data=x};';const context={sqFenceMaterials:require('./fence-materials.js'),document:{getElementById:()=>({})},localStorage:{getItem:()=>null},structuredClone};vm.createContext(context);vm.runInContext(src,context);const a=context.api;let x=a.fresh();x.segments[1].base='buried';x.segments[2].base='buried';x.segments[0].length=150;x.segments[0].base='direct';x.segments[0].meshChoice='正2英吋';x.segments[0].mesh=50.8;x.segments[0].excavator='需要怪手';a.validate(x);a.set(x);assert.equal(a.estimate().total,166);assert.equal(a.estimate().posts,83);assert.equal(a.estimate().direct,76);const d=a.design();assert.equal(d.nodes[1].x,150);assert.equal(d.edges[0].meshChoice,'正2英吋');assert.equal(d.edges[0].base,'direct');assert.equal(d.edges[0].depth,.5);assert.equal(d.edges[0].excavator,'需要怪手');x.segments=Array.from({length:100},(_,i)=>({...a.fresh().segments[0],length:5,turn:i%2?37:-22}));a.validate(x);a.set(x);assert.equal(a.design().edges.length,100);assert.equal(a.estimate().total,500);const old=a.fresh();delete old.segments[0].meshChoice;old.segments[0].depth=.45;delete old.rates.direct;const restored=a.migrate(old);assert.equal(restored.segments[0].depth,.45);assert.equal(restored.rates.direct,0);console.log('PASS long route, 100 bends, direct burial, mesh names, excavator export, preservation of old drafts');
-require('./quote-photo-test.cjs');require('./material-test.cjs');require('./quote-units-test.cjs');require('./mesh-presets-test.cjs');require('./height-scale-test.cjs');require('./gate-frame-test.cjs');require('./studio-output-test.cjs');require('./confirmation-share-test.cjs');require('./fitting-library-test.cjs');require('./output-compression-test.cjs');require('./gate-parameters-test.cjs');require('./gate-top-fill-test.cjs');
+require('./quote-photo-test.cjs');require('./material-test.cjs');require('./quote-units-test.cjs');require('./mesh-presets-test.cjs');require('./height-scale-test.cjs');require('./gate-frame-test.cjs');require('./indoor-test.cjs');require('./studio-output-test.cjs');require('./confirmation-share-test.cjs');require('./fitting-library-test.cjs');require('./output-compression-test.cjs');require('./gate-parameters-test.cjs');require('./gate-top-fill-test.cjs');
 let byLength=a.fresh();byLength.segments[0].length=150;byLength.segments[1].length=20;a.set(byLength);assert.equal(a.estimate().mesh,170);byLength.segments[0].height=3;byLength.segments[1].height=1.2;assert.equal(a.estimate().mesh,170);console.log('PASS: mesh counts 170m, excludes gate, unchanged when heights differ');
 
 const machine=a.fresh();a.set(machine);const initial=a.quote().total;assert.ok(!a.lines().some(line=>line.key==='excavatorTransport'));machine.pricing.excavatorShifts=1.5;machine.pricing.excavatorRate=8000;machine.pricing.excavatorTransport=3000;machine.segments[0].excavator='需要怪手';machine.segments[1].excavator='需要怪手';assert.equal(a.quote().excavatorSubtotal,15000);assert.equal(a.lines().find(line=>line.key==='excavatorTransport').rate,3000);assert.equal(a.quote().total-initial,15750);assert.equal(a.lines().filter(l=>l.key==='excavatorWork')[0].qty,1.5);const legacy=a.fresh();delete legacy.pricing.excavatorShifts;delete legacy.pricing.excavatorRate;delete legacy.pricing.excavatorTransport;legacy.pricing.extra=900;assert.equal(a.migrate(legacy).pricing.extra,900);assert.equal(legacy.pricing.excavatorShifts,0);const loaded=JSON.parse(JSON.stringify(machine));a.set(a.validate(a.migrate(loaded)));assert.equal(a.quote().excavatorSubtotal,15000);machine.pricing.excavatorRate=-1;assert.throws(()=>a.validate(machine));console.log('PASS excavator half shift, transport, tax, no duplicate segment charging, old file migration and round trip');
@@ -11,20 +11,220 @@ const photographed=a.fresh();const firstSegment=photographed.segments[0].id;phot
 const root=require('path').join(__dirname),studio=fs.readFileSync(root+'/studio.html','utf8');
 for(const script of studio.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(script[1]);
 const studioScript=studio.match(/<script>([\s\S]*?)<\/script>/)[1];
+const postSource=studioScript.match(/^const mix=[^\n]+/m)[0]+'\n'+studioScript.match(/^function allPosts\([^\n]+/m)[0]+'\n';
+const joinSource=studioScript.slice(studioScript.indexOf('function findNearUnjoinedEndpoints('),studioScript.indexOf('function syncNearJoinBanner('));
 const slidingSource=studioScript.slice(studioScript.indexOf('// Sliding gate drawing and direct manipulation.'),studioScript.indexOf('function drawGate('));
-{const kbFixture=a.design(),kbDoc={open:false,querySelector(){return this.open?{}:null}},kb={document:kbDoc,console,validate:s=>s,persist(){},sync(){},draw(){},toast(){}};vm.createContext(kb);vm.runInContext('let state='+JSON.stringify(kbFixture)+';let selected=0,history=[],future=[],drag=null;const clone=o=>JSON.parse(JSON.stringify(o));function endDrag(){drag=null;}'+studioScript.match(/function change\([^\n]+/)[0]+studioScript.match(/function undo\([^\n]+/)[0]+studioScript.match(/function deleteSelectedSegment\([^\n]+/)[0]+studioScript.match(/function handleStudioShortcut\([^\n]+/)[0],kb);
+{const kbFixture=a.design(),kbDoc={open:false,querySelector(){return this.open?{}:null}},kb={document:kbDoc,console,validate:s=>s,persist(){},sync(){},draw(){},toast(){}};vm.createContext(kb);vm.runInContext('let state='+JSON.stringify(kbFixture)+';let selected=0,history=[],future=[],drag=null,snapEnabled=true;const clone=o=>JSON.parse(JSON.stringify(o));function endDrag(){drag=null;}'+joinSource+studioScript.match(/function change\([^\n]+/)[0]+studioScript.match(/function undo\([^\n]+/)[0]+studioScript.match(/function deleteSelectedSegment\([^\n]+/)[0]+studioScript.match(/function handleStudioShortcut\([^\n]+/)[0],kb);
 const kbSnapshot=()=>JSON.parse(vm.runInContext('JSON.stringify({state,selected,history:history.length,future:future.length})',kb));
 const kbKey=(key,extra={})=>{let prevented=false;const event={key,target:{tagName:'CANVAS',closest:()=>null},preventDefault(){prevented=true},...extra};kb.event=event;vm.runInContext('handleStudioShortcut(event)',kb);return prevented;};const kbInitial=kbSnapshot();assert.ok(kbInitial.state.edges.length>0);
 assert.equal(kbKey('Delete'),true);assert.deepEqual(kbSnapshot().state.edges,kbInitial.state.edges.slice(1));assert.equal(kbSnapshot().history,1);assert.equal(kbKey('z',{ctrlKey:true}),true);assert.deepEqual(kbSnapshot().state,kbInitial.state);assert.equal(kbKey('y',{ctrlKey:true}),true);assert.equal(kbSnapshot().state.edges.length,kbInitial.state.edges.length-1);kbKey('z',{ctrlKey:true});kbKey('Z',{ctrlKey:true,shiftKey:true});assert.equal(kbSnapshot().state.edges.length,kbInitial.state.edges.length-1);kbKey('z',{metaKey:true});assert.deepEqual(kbSnapshot().state,kbInitial.state);kbKey('Z',{metaKey:true,shiftKey:true});kbKey('z',{ctrlKey:true});
 const kbBeforeGuards=kbSnapshot();for(const extra of [{repeat:true},{isComposing:true},{keyCode:229},{altKey:true},{ctrlKey:true},{metaKey:true},{shiftKey:true},{defaultPrevented:true},{target:{tagName:'INPUT'}},{target:{tagName:'SELECT'}},{target:{tagName:'TEXTAREA'}},{target:{isContentEditable:true}},{target:{tagName:'SPAN',closest:()=>({})}}]){kbKey('Delete',extra);assert.deepEqual(kbSnapshot(),kbBeforeGuards);}for(const key of ['z','y']){assert.equal(kbKey(key,{ctrlKey:true,target:{tagName:'INPUT'}}),false);assert.deepEqual(kbSnapshot(),kbBeforeGuards);}kbDoc.open=true;assert.equal(kbKey('Delete'),false);assert.equal(kbKey('z',{ctrlKey:true}),false);assert.deepEqual(kbSnapshot(),kbBeforeGuards);kbDoc.open=false;assert.equal(kbKey('Backspace'),false);while(kbSnapshot().state.edges.length)kbKey('Delete');assert.equal(kbSnapshot().selected,-1);const noEdges=kbSnapshot();kbKey('Delete');assert.deepEqual(kbSnapshot(),noEdges);kbKey('z',{ctrlKey:true});assert.equal(kbSnapshot().state.edges.length,1);assert.ok(studio.includes("$('delete').onclick=deleteSelectedSegment;$('deleteTop').onclick=deleteSelectedSegment;"));assert.ok(studio.includes("$('deleteTop').disabled=!e"));console.log('PASS toolbar delete and keyboard share one action; Delete undo/redo/Cmd/Shift-Z, input/IME/dialog/repeat guards, empty design and restoration');}
+// Exercise the studio's actual edit, load, pointer and history handlers with a 390 px plan.
+async function checkStudioAutoJoin(design){
+ const events={},fields={},messages=[],writes=[];
+ for(const id of ['scene','project','length','wallHeight','endpointHelp','nearJoinBanner','nearJoinText','autoJoinNearBtn','autoSnap','detachA','detachB','detachBoth','undo','redo','extend','independent','fit','save','import','file']){
+  fields[id]={dataset:{},style:{},closest:()=>null,addEventListener(type,fn){events[id+'.'+type]=fn;}};
+ }
+ Object.assign(fields.scene,{getContext:()=>({}),getBoundingClientRect:()=>({left:0,top:0}),focus(){},setPointerCapture(){}});
+ const old=structuredClone(design);
+ old.nodes[4].z=-.003; // Even <= 5 mm must remain detached when opening an old design.
+ const c={document:{getElementById:id=>fields[id]},window:{matchMedia:()=>({matches:false})},sqFenceMaterials:require('./fence-materials.js'),
+  localStorage:{getItem:()=>JSON.stringify(old),setItem:(key,value)=>writes.push(JSON.parse(value))},
+  toast:t=>messages.push(t),draw(){},fit(){},syncEndpointTools(){},setInteraction(){},slidingGateAt:()=>-1};
+ c.window.createFenceReference=require('./reference-drawing.js');
+ vm.createContext(c);
+ const run=code=>vm.runInContext(code,c),line=start=>studioScript.split(/\r?\n/).find(l=>l.startsWith(start))+'\n';
+ const section=(start,end)=>studioScript.slice(studioScript.indexOf(start),studioScript.indexOf(end));
+ run(studioScript.slice(0,studioScript.indexOf('function toast('))+
+  section('const clone=o=>','function fit(')+line('function allPosts(')+
+  section('function endpointShared(','function syncEndpointTools(')+
+  section('function editorValue(','function applyStyle(')+
+  section('function finishSlidingDrag(','function setSlidingOpening(')+
+  ['function distance(','function edgeAt(','function nodeAt(','canvas.addEventListener(\'pointerdown\'','canvas.addEventListener(\'pointermove\'','function endDrag(',
+   "for(const k of Object.keys(defaults)){const el=$(k);if(!el)continue;el.addEventListener", "$('length').addEventListener","$('project').addEventListener","$('detachA').onclick",
+   "function addTopComponent(","function splitSelected(","function deleteSelectedSegment(","if($('autoJoinNearBtn'))","$('save').onclick"].map(line).join('')+
+  'const external=('+studioScript.match(/applyExternalState:(next=>\{.*?\}),validate/)[1]+');'+
+  `function sync(){
+    const e=state.edges[selected];$('project').value=state.name;
+    if(e){$('length').value=$('length').dataset.syncedValue=String(e.style==='gate'?gateDisplayedWidth(e):length(e).toFixed(2));$('wallHeight').value=String((e.wallHeight||0)*100);}
+    syncNearJoinBanner();
+   }
+   W=390;H=300;center={x:4,z:0};view='plan';scale=100;interactionMode='edit';sync();`);
+ const snapshot=()=>JSON.parse(run('JSON.stringify(state)'));
+ const reset=(d=design,index=0)=>{
+  c.fixture=structuredClone(d);
+  run('state=validate(fixture);history=[];future=[];activeEnd="b";selected='+index+';sync();');
+  messages.length=writes.length=0;
+ };
+ const resize=value=>{fields.length.value=String(value);events['length.change']();};
+ const pointer=(type,x)=>events['scene.pointer'+type]({button:0,pointerId:1,clientX:195+(x-4)*run('scale'),clientY:150,preventDefault(){}});
+ const joined=()=>run('state.edges[0].b===state.edges[1].a');
+ function checkUndo(before){
+  const after=snapshot();
+  assert.equal(run('history.length'),1);
+  assert.deepStrictEqual(writes,[after]);
+  fields.undo.onclick();run('sync();draw()');
+  assert.deepStrictEqual(snapshot(),before);
+  assert.deepStrictEqual(writes.at(-1),before);
+  fields.redo.onclick();assert.deepStrictEqual(snapshot(),after);
+  fields.undo.onclick();assert.deepStrictEqual(snapshot(),before);
+ }
+ assert.deepStrictEqual(snapshot().nodes,old.nodes);
+ assert.equal(run('state.edges[1].b===state.edges[2].a'),false);
+ assert.equal(fields.nearJoinBanner.hidden,false);assert.equal(writes.length,0);
+ fields.file.files=[{text:async()=>JSON.stringify(old)}];
+ run('state=sample()');
+ await fields.file.onchange();
+ assert.equal(messages.at(-1),'設計已載入');assert.equal(run('state.edges[2].a'),4);
+ assert.equal(joined(),false);assert.equal(fields.nearJoinBanner.hidden,false);
+ c.incoming=structuredClone(old);run('state=sample();external(incoming)');
+ assert.deepStrictEqual(snapshot(),old);assert.deepStrictEqual(c.incoming,old);
+ assert.equal(run('commitEditor()'),true);assert.equal(joined(),false);
+ fields.project.value='renamed';events['project.change']();assert.equal(joined(),false);
+ assert.equal(run('state.edges[2].a'),4);
+ reset();assert.equal(run('allPosts().length'),8);
+ resize(3.8); // Exactly 20 cm, including floating point rounding.
+ assert.ok(joined());assert.equal(run('gateDisplayedWidth(state.edges[1])'),1.5);
+ assert.equal(run('allPosts().length'),6);assert.equal(fields.nearJoinBanner.hidden,true);
+ assert.deepStrictEqual(messages,['已自動接合，立柱少了 2 支。']);
+ checkUndo(design);assert.equal(fields.nearJoinBanner.hidden,false);
+ reset();fields.length.value='3.85';assert.ok(run('commitEditor()'));assert.ok(joined());checkUndo(design);
+ reset(design,1);resize(1.6);assert.ok(joined());
+ assert.equal(run('gateDisplayedWidth(state.edges[1])'),1.6);checkUndo(design);
+ reset();pointer('down',design.nodes[1].x);pointer('up',design.nodes[1].x);
+ assert.deepStrictEqual(snapshot(),design);assert.equal(writes.length,0);
+ reset();fields.autoJoinNearBtn.onclick();assert.ok(joined());checkUndo(design);
+ reset();fields.autoSnap.checked=false;fields.autoSnap.onchange();resize(3.8);assert.equal(joined(),false);
+ fields.autoSnap.checked=true;fields.autoSnap.onchange();assert.equal(joined(),false);
+ reset(design,2);fields.extend.onclick();assert.equal(snapshot().edges.length,4);
+ assert.ok(joined());assert.match(messages.at(-1),/少了 2 支/);checkUndo(design);
+ reset(design,2);run('deleteSelectedSegment()');assert.equal(snapshot().edges.length,2);
+ assert.ok(joined());assert.deepStrictEqual(messages,['已自動接合，立柱少了 1 支。']);checkUndo(design);
+ const pair=structuredClone(design);pair.edges.pop();pair.nodes.length=4;pair.nodes[1].x=3.4;
+ const route=structuredClone(pair);route.nodes[1].x=4;route.nodes[2].x=8.2;route.nodes[3]={x:8.2,z:4};
+ route.edges[1]={...route.edges[0],a:2,b:3};
+ // Moving the end of a 4 m fence sideways makes one extra bay, offsetting the shared post.
+ reset(route);run('addTopComponent("double")');
+ assert.equal(run('state.edges[2].b===state.edges[1].a'),true);
+ assert.deepStrictEqual(messages,['已自動接合，立柱數量不變。']);checkUndo(route);
+ route.nodes[3].z=3.9;
+ reset(route);run('addTopComponent("double")');
+ assert.equal(run('state.edges[2].b===state.edges[1].a'),true);
+ assert.equal(run('gateDisplayedWidth(state.edges[2])'),4);
+ assert.deepStrictEqual(messages,['已自動接合，立柱少了 1 支。']);checkUndo(route);
+ const short=structuredClone(pair);short.nodes[0].x=3.6;short.nodes[1].x=4.3;
+ reset(short);resize(.55);assert.equal(joined(),false,'joining would shorten a segment below 0.5 m');
+ assert.ok(Math.abs(run('length(state.edges[0])')-.55)<1e-8);checkUndo(short);
+ reset(pair);pointer('down',3.4);pointer('move',3.8);
+ assert.equal(joined(),false);assert.equal(run('snapCandidate'),2);
+ assert.equal(messages.length,0);assert.equal(writes.length,0);
+ pointer('up',3.8);assert.ok(joined());assert.equal(run('gateDisplayedWidth(state.edges[1])'),1.5);
+ assert.deepStrictEqual(messages,['已自動接合，立柱少了 1 支。']);checkUndo(pair);
+ // A marked fence meets a gate running in the opposite direction (B to B).
+ const marked=structuredClone(pair);
+ Object.assign(marked.edges[0],{indoorSide:1,indoorAnchor:true});
+ Object.assign(marked.edges[1],{a:3,b:2,direction:1});
+ reset(marked);pointer('down',3.4);pointer('move',3.9);
+ assert.equal(run('state.edges[1].indoorSide'),undefined);
+ pointer('up',3.9);
+ const [fence,gate]=snapshot().edges;
+ assert.equal(fence.b,gate.b);assert.equal(fence.indoorAnchor,true);
+ assert.equal(gate.indoorSide,-1);assert.equal(gate.direction,1);
+ assert.equal(run('gateDisplayedWidth(state.edges[1])'),1.5);
+ assert.deepStrictEqual(messages,['已自動接合，立柱少了 1 支。']);checkUndo(marked);
+ const extension=structuredClone(design);
+ Object.assign(extension.edges[2],{indoorSide:-1,indoorAnchor:true});
+ reset(extension,2);fields.extend.onclick();
+ assert.deepStrictEqual(snapshot().edges.map(e=>e.indoorSide),[-1,-1,-1,-1]);
+ assert.equal(snapshot().edges[1].direction,1);
+ assert.deepStrictEqual(messages,['已自動接合，立柱少了 2 支。']);checkUndo(extension);
+ console.log('PASS studio automatic joins preserve gate swing and propagate indoor markings on release and extension with one undo');
+ reset(pair);pointer('down',3.4);pointer('move',3.9);pointer('cancel',3.9);
+ assert.deepStrictEqual(snapshot(),pair);assert.equal(run('history.length'),0);
+ reset(pair);run('scale=40');pointer('down',3.4);pointer('move',3.7);pointer('up',3.7);
+ assert.equal(joined(),false);assert.equal(messages.length,0);
+ reset(pair);resize(3.7999);assert.equal(joined(),false);
+ const wall=structuredClone(pair);wall.edges[0].wallHeight=.5;
+ reset(wall);resize(4);assert.equal(joined(),false);assert.equal(messages.length,0);
+ fields.wallHeight.value='0';events['wallHeight.change']();assert.ok(joined());
+ assert.match(messages.at(-1),/數量不變/);
+ fields.detachB.onclick();assert.equal(joined(),false);
+ reset(wall);pointer('down',3.4);pointer('move',3.9);pointer('up',3.9);assert.equal(joined(),false);
+ const gates=structuredClone(pair);gates.edges[0]={...gates.edges[1],a:0,b:1};
+ reset(gates);resize(3.8);assert.equal(joined(),false);
+ assert.equal(run('gateDisplayedWidth(state.edges[0])'),3.8);
+ assert.equal(run('gateDisplayedWidth(state.edges[1])'),1.5);
+ const sample=JSON.parse(run('JSON.stringify(validate(sample()))'));
+ const withHole=structuredClone(sample);
+ withHole.nodes.unshift({x:100,z:100});
+ for(const edge of withHole.edges){edge.a++;edge.b++;}
+ for(const layout of [sample,withHole])for(const index of [0,2])for(const target of [4.1,3.9,3.8,4.2]){
+  reset(layout,index);
+  assert.equal(run('allPosts().length'),8);
+  const opening=run('gateDisplayedWidth(state.edges[1])');
+  if(target===3.9){fields.length.value='3.90';assert.ok(run('commitEditor()'));}
+  else resize(target);
+  assert.equal(Number(fields.length.value),target,'微調第 '+(index+1)+' 段後須保留輸入值');
+  assert.equal(run('gateDisplayedWidth(state.edges[1])'),opening);
+  assert.ok(run('state.edges.every((e,i)=>!i||e.a===state.edges[i-1].b)'));
+  assert.ok(run('state.edges.every((e,i)=>Math.abs(length(e)-(i===selected?'+target+':4))<1e-8)'));
+  assert.equal(run('allPosts().length'),target>4?9:8);
+  assert.ok(!messages.some(t=>t.includes('少了')),'原本共用的柱子不能重算為節省');
+  assert.equal(fields.nearJoinBanner.hidden,true);
+  checkUndo(layout);
+ }
+ reset(sample,2);resize(4.21);
+ assert.equal(Number(fields.length.value),4.21);
+ assert.notEqual(snapshot().edges[2].b,snapshot().edges[3].a);
+ assert.deepStrictEqual(snapshot().nodes.slice(0,5),sample.nodes);checkUndo(sample);
+ reset(sample,2);fields.autoSnap.checked=false;fields.autoSnap.onchange();resize(3.9);
+ assert.notEqual(snapshot().edges[2].b,snapshot().edges[3].a);
+ assert.deepStrictEqual(snapshot().nodes.slice(0,5),sample.nodes);checkUndo(sample);
+ fields.autoSnap.checked=true;fields.autoSnap.onchange();
+ const connected=structuredClone(pair);connected.edges[0].b=connected.edges[1].a;
+ reset(connected);run('scale=100');
+ pointer('down',4);pointer('move',4.1);
+ assert.equal(joined(),false);assert.equal(messages.length,0);
+ pointer('up',4.1);
+ assert.ok(joined());assert.equal(run('gateDisplayedWidth(state.edges[1])'),1.5);
+ assert.deepStrictEqual(messages,['已自動接合，立柱數量不變。']);checkUndo(connected);
+ // One real gap closes while the longer first fence needs a new intermediate post.
+ const gap=structuredClone(sample);
+ gap.edges[3].a=gap.nodes.push({x:6.1,z:0})-1;gap.nodes[4].x=6.1;
+ reset(gap);assert.equal(run('allPosts().length'),9);resize(4.1);
+ assert.equal(Number(fields.length.value),4.1);
+ assert.equal(snapshot().edges[2].b,snapshot().edges[3].a);
+ assert.equal(run('allPosts().length'),9);
+ assert.deepStrictEqual(messages,['已自動接合，立柱數量不變。']);checkUndo(gap);
+ const differentWall=structuredClone(sample);differentWall.edges[3].wallHeight=.5;
+ reset(differentWall,2);resize(3.9);
+ assert.notEqual(snapshot().edges[2].b,snapshot().edges[3].a);
+ assert.deepStrictEqual(snapshot().nodes.slice(0,5),sample.nodes);checkUndo(differentWall);
+ for(const layout of [sample,withHole]){
+  const loop=structuredClone(layout);
+  loop.edges.push({...loop.edges[3],a:loop.edges[3].b,b:loop.edges[0].a});
+  reset(loop,2);resize(3.9);
+  assert.equal(Number(fields.length.value),3.9);
+  assert.equal(snapshot().edges[2].b,snapshot().edges[3].a);
+  assert.deepStrictEqual(snapshot().nodes[loop.edges[2].a],loop.nodes[loop.edges[2].a]);
+  assert.equal(run('length(state.edges[1])'),4);checkUndo(loop);
+  reset(loop);resize(4.1);
+  assert.equal(Number(fields.length.value),4.1);assert.ok(joined());
+  assert.equal(run('gateDisplayedWidth(state.edges[1])'),3.9109);
+  assert.deepStrictEqual(snapshot().nodes[loop.edges[0].a],loop.nodes[loop.edges[0].a]);
+  assert.equal(snapshot().edges[1].b,snapshot().edges[2].a);checkUndo(loop);
+ }
+ console.log('PASS studio connected length edits preserve the input, gate and adjoining lengths regardless of unused node IDs, without false savings');
+ console.log('PASS studio auto-join on release, resize, add and delete, actual post savings, one undo/redo, load guards, wall, range and gate protections');
+}
 // Top-level gate creation adds a selected component, preserves the route and remains undoable.
 {
 const uiElements={},uiBody=new Set(),uiCalls={scroll:0,fit:0};
 const uiDocument={body:{classList:{contains:name=>uiBody.has(name),toggle(name,on){on?uiBody.add(name):uiBody.delete(name)}}},getElementById:id=>uiElements[id]??=(id==='scene'?{getContext:()=>({})}:{scrollIntoView(){uiCalls.scroll++}})};
-const ui={document:uiDocument,window:{matchMedia:()=>({matches:ui.mobile})},mobile:false,allowCommit:true,lastToast:'',persist(){},draw(){},toast(t){ui.lastToast=t;},fit(){uiCalls.fit++}};
+const ui={sqFenceMaterials:require('./fence-materials.js'),document:uiDocument,window:{matchMedia:()=>({matches:ui.mobile})},mobile:false,allowCommit:true,lastToast:'',persist(){},draw(){},toast(t){ui.lastToast=t;},fit(){uiCalls.fit++}};
 vm.createContext(ui);
 const uiFunctions=['length','round','change','undo','add','applyStyle','segmentDisplayName','syncEditingState','addTopComponent'].map(name=>studioScript.match(new RegExp('^function '+name+'\\([^\\n]+','m'))[0]).join('\n');
-vm.runInContext(studioScript.slice(0,studioScript.indexOf('try{const s=localStorage'))+';const clone=o=>JSON.parse(JSON.stringify(o));function sync(){syncEditingState();}function commitEditor(){return globalThis.allowCommit;}function setInteraction(mode){interactionMode=mode;syncEditingState();}'+uiFunctions+'\n'+studioScript.match(/\$\('addMeshTop'\)\.onclick=[^\n]+/)[0],ui);
+vm.runInContext(studioScript.slice(0,studioScript.indexOf('try{const s=localStorage'))+';const clone=o=>JSON.parse(JSON.stringify(o));function sync(){syncEditingState();}function commitEditor(){return globalThis.allowCommit;}function setInteraction(mode){interactionMode=mode;syncEditingState();}'+postSource+joinSource+uiFunctions+'\n'+studioScript.match(/\$\('addMeshTop'\)\.onclick=[^\n]+/)[0],ui);
 const uiSnapshot=()=>JSON.parse(vm.runInContext('JSON.stringify({state,selected,mode:interactionMode,history:history.length})',ui));
 const before=uiSnapshot();uiElements.addGateTop.onclick();let current=uiSnapshot();
 assert.equal(current.state.edges.length,before.state.edges.length+1);assert.deepEqual(current.state.edges.slice(0,-1),before.state.edges);assert.deepEqual(current.state.nodes.slice(0,before.state.nodes.length),before.state.nodes);
@@ -77,6 +277,7 @@ vm.runInContext(geometrySource+';globalThis.geometry={moveSegmentEndpoint,resize
   {...baseFence,a:4,b:5}
  ]};
  geometry.validate(nearDesign);
+ checkStudioAutoJoin(structuredClone(nearDesign)).catch(error=>{console.error(error);process.exitCode=1;});
  assert.equal(postCount(nearDesign),8,'unjoined gaps > 5 mm count as 2 extra posts');
  const found=geometry.findNearUnjoinedEndpoints(nearDesign);
  assert.equal(found.length,2);
@@ -193,7 +394,7 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  const handlers={},fields={},calls={saved:0,painted:0},handleContext={save(){},restore(){},beginPath(){},roundRect(){},fill(){},stroke(){},moveTo(){},lineTo(){},fillText(){calls.painted++}},fakeCanvas={style:{},getContext:()=>handleContext,focus(){},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0}),addEventListener:(name,fn)=>handlers[name]=fn};
  const scene={console,document:{getElementById:id=>id==='scene'?fakeCanvas:fields[id]??={}},persist(){calls.saved++},sync(){},draw(){},updateInteraction(){},syncEndpointTools(){},commitEditor:()=>true,toast(){},schedulePanDraw(){},cancelAnimationFrame(){}};vm.createContext(scene);
  const actual=names=>names.map(name=>studioScript.match(new RegExp('^function '+name+'\\([^\\n]+','m'))[0]).join('\n');
- vm.runInContext(studioScript.slice(0,studioScript.indexOf('try{const s=localStorage'))+';const clone=o=>JSON.parse(JSON.stringify(o));'+actual(['length','basis','project','coords','distance','edgeAt','nodeAt','undo','change'])+studioScript.match(/^const mix=[^\n]+/m)[0]+studioScript.match(/^const lift=[^\n]+/m)[0]+slidingSource+'\n'+studioScript.match(/^canvas.addEventListener\('pointerdown'[^\n]+/m)[0]+'\n'+studioScript.match(/^canvas.addEventListener\('pointermove'[^\n]+/m)[0]+'\n'+studioScript.match(/^function endDrag\([^\n]+/m)[0],scene);
+ vm.runInContext(studioScript.slice(0,studioScript.indexOf('try{const s=localStorage'))+';const clone=o=>JSON.parse(JSON.stringify(o));'+joinSource+actual(['length','basis','project','coords','distance','edgeAt','nodeAt','undo','change'])+studioScript.match(/^const mix=[^\n]+/m)[0]+studioScript.match(/^const lift=[^\n]+/m)[0]+slidingSource+'\n'+studioScript.match(/^canvas.addEventListener\('pointerdown'[^\n]+/m)[0]+'\n'+studioScript.match(/^canvas.addEventListener\('pointermove'[^\n]+/m)[0]+'\n'+studioScript.match(/^function endDrag\([^\n]+/m)[0],scene);
  const fixture=a.fresh();fixture.segments.at(-1).gate='sliding';a.set(fixture);const input=a.design(),index=input.edges.length-1;
  const snapshot=()=>JSON.parse(vm.runInContext('JSON.stringify({state,history:history.length,future:future.length,mode:interactionMode,dragType:drag?.type})',scene));
  const event=p=>({button:0,pointerId:1,clientX:p.x,clientY:p.y,preventDefault(){}});
@@ -248,7 +449,7 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
  const beforeInsert=structuredClone(job);const inserted=a.insertSegment('fence');assert.equal(job.segments[inserted].existing,false);assert.equal(job.segments[inserted].note,'');job.segments=beforeInsert.segments;
  job.segments[2].existing=true;assert.equal(a.estimate().gates,0);assert.equal(a.estimate().posts,5);assert.equal(a.estimate().total,12);for(const e of job.segments)e.existing=true;assert.equal(a.estimate().total,0);assert.equal(a.estimate().posts,0);assert.equal(a.estimate().rail,0);assert.equal(a.estimate().mesh,0);assert.equal(a.quote().total,0);assert.equal(confirmation.model(snapshot()).materials.length,0);assert.equal(report.customerReport(a.design()).rows.length,0);assert.ok(confirmation.build(snapshot(),false).includes('既有圍籬'));
  const bad=structuredClone(job);bad.segments[0].existing='true';assert.throws(()=>a.validate(bad));const badDesign=structuredClone(a.design());badDesign.edges[0].note={};assert.throws(()=>report.validate(badDesign));const legacy=a.blankDesign();delete legacy.segments[0].existing;a.migrate(legacy);assert.equal(legacy.segments[0].existing,false);
- const creation={document:{getElementById:()=>({getContext:()=>({})})},persist(){},sync(){},draw(){},toast(){}};vm.createContext(creation);vm.runInContext(studioScript.slice(0,studioScript.indexOf('try{const s=localStorage'))+';const clone=o=>JSON.parse(JSON.stringify(o));'+['length','round','change','add'].map(n=>studioScript.match(new RegExp('^function '+n+'\\([^\\n]+','m'))[0]).join('\n')+';state='+JSON.stringify(drawing)+';add("box");',creation);const created=JSON.parse(vm.runInContext('JSON.stringify(state.edges.at(-1))',creation));assert.equal(created.existing,false);assert.equal(created.note,'');
+ const creation={sqFenceMaterials:require('./fence-materials.js'),document:{getElementById:()=>({getContext:()=>({})})},persist(){},sync(){},draw(){},toast(){}};vm.createContext(creation);vm.runInContext(studioScript.slice(0,studioScript.indexOf('try{const s=localStorage'))+';const clone=o=>JSON.parse(JSON.stringify(o));'+postSource+joinSource+['length','round','change','add'].map(n=>studioScript.match(new RegExp('^function '+n+'\\([^\\n]+','m'))[0]).join('\n')+';state='+JSON.stringify(drawing)+';add("box");',creation);const created=JSON.parse(vm.runInContext('JSON.stringify(state.edges.at(-1))',creation));assert.equal(created.existing,false);assert.equal(created.note,'');
  vm.runInContext(studioScript.match(/^function undo\([^\n]+/m)[0]+';change(()=>state.edges.at(-1).existing=true);undo();',creation);assert.equal(vm.runInContext('state.edges.at(-1).existing',creation),false);
  const formNodes={};context.document.getElementById=id=>formNodes[id]??={};context.window={};vm.runInContext('globalThis.beforeExistingRender=update;update=()=>{};render();update=globalThis.beforeExistingRender;',context);assert.ok(formNodes.segments.innerHTML.includes('施工範圍'));assert.ok(formNodes.segments.innerHTML.includes('value="true" selected'));assert.ok(formNodes.segments.innerHTML.includes('&lt;不施工&gt;'));
  a.set(saved);console.log('PASS existing reference fences excluded from material/quote totals and new posts at shared boundaries, customer plan/notes retained and escaped, correct row mapping, all-existing case, JSON/bridge, fresh additions, undo, form controls and old drafts');
@@ -257,10 +458,10 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
 // Simple fences have posts/mesh only; post controls are scoped to the selected fence or gate.
 {
  const nodes={},widgets=['fencePostFields','gatePostFields','gatePostDia','gatePostThickness','postDiaPreset','gatePostDiaPreset','materialLabel','postLengthLabel','postBaseLabel','railfields','railPipeFields','railThickness','postDia','thickness','length','project','ax','az','bx','bz'];for(const id of widgets)nodes[id]={value:'',hidden:false,focus(){this.focused=true},checkValidity:()=>true,closest:()=>null};nodes.scene={getContext:()=>({})};
- const c={document:{getElementById:id=>nodes[id]},persist(){},sync(){},draw(){},toast(){}};vm.createContext(c);
+ const c={sqFenceMaterials:require("./fence-materials.js"),document:{getElementById:id=>nodes[id]},persist(){},sync(){},draw(){},toast(){}};vm.createContext(c);
  const controls=studioScript.slice(studioScript.indexOf('function syncPostControls('),studioScript.indexOf('function editorValue('));
  const methods=['length','round','change','undo','add','applyStyle','editorValue'].map(n=>studioScript.match(new RegExp('^function '+n+'\\([^\\n]+','m'))[0]).join('\n');
- vm.runInContext(studioScript.slice(0,studioScript.indexOf('try{const s=localStorage'))+';const clone=o=>JSON.parse(JSON.stringify(o));'+methods+controls+studioScript.slice(studioScript.indexOf('function endpointShared('),studioScript.indexOf('function syncPostControls(')),c);
+ vm.runInContext(studioScript.slice(0,studioScript.indexOf('try{const s=localStorage'))+';const clone=o=>JSON.parse(JSON.stringify(o));'+postSource+methods+controls+studioScript.slice(studioScript.indexOf('function endpointShared('),studioScript.indexOf('function syncPostControls(')),c);
  const snap=()=>JSON.parse(vm.runInContext('JSON.stringify(state)',c));const original=snap();
  vm.runInContext("selected=0;applyStyle('simple',0);syncPostControls(state.edges[0]);",c);assert.equal(snap().edges[0].railCount,0);assert.equal(snap().edges[0].style,'clamp');assert.equal(nodes.railfields.hidden,true);assert.equal(nodes.railPipeFields.hidden,true);assert.equal(nodes.fencePostFields.hidden,false);assert.equal(nodes.gatePostFields.hidden,true);assert.deepEqual(snap().edges.slice(1),original.edges.slice(1));
  vm.runInContext("setPostMaterial(state,0,'galv')",c);assert.equal(snap().edges[0].thickness,1.8);vm.runInContext("setPostMaterial(state,0,'zinc')",c);assert.equal(snap().edges[0].thickness,1.4);vm.runInContext("setSegmentSpec(state,0,'thickness',2.3);syncPostControls(state.edges[0]);",c);assert.equal(snap().edges[0].thickness,2.3);
@@ -293,7 +494,8 @@ const pdfFlowSource=fs.readFileSync(root+'/confirmation.js','utf8'),pdfFlowButto
 // Large-canvas mode and selected-only framing affect the camera, never the saved design.
 {
  const classes=new Set(),button={setAttribute(k,v){this[k]=v}},call={focus:0,scroll:null},canvas={getContext:()=>({setTransform(){}}),getBoundingClientRect:()=>classes.has('canvas-expanded')?{width:1000,height:700}:{width:360,height:300},focus(){call.focus++}};
- const c={document:{getElementById:id=>id==='scene'?canvas:button,body:{classList:{contains:n=>classes.has(n),toggle(n,on){on?classes.add(n):classes.delete(n)}}},querySelector:()=>null},window:{didFit:true,devicePixelRatio:2,scrollY:150,scrollTo:(x,y)=>call.scroll=y},requestAnimationFrame:fn=>fn(),draw(){},endDrag(){}};vm.createContext(c);
+ const {swingGateLeaves,swingArcs}=require('./reference-drawing.js')({});
+  const c={swingGateLeaves,swingArcs,document:{getElementById:id=>id==='scene'?canvas:button,body:{classList:{contains:n=>classes.has(n),toggle(n,on){on?classes.add(n):classes.delete(n)}}},querySelector:()=>null},window:{didFit:true,devicePixelRatio:2,scrollY:150,scrollTo:(x,y)=>call.scroll=y},requestAnimationFrame:fn=>fn(),draw(){},endDrag(){}};vm.createContext(c);
  vm.runInContext(studioScript.slice(0,studioScript.indexOf('try{const s=localStorage'))+slidingSource+['length','basis','project','fit','resizeCanvas','toggleCanvasFocus','handleStudioShortcut'].map(n=>studioScript.match(new RegExp('^function '+n+'\\([^\\n]+','m'))[0]).join('\n'),c);
  const before=vm.runInContext('JSON.stringify(state)',c);vm.runInContext('toggleCanvasFocus()',c);assert.ok(classes.has('canvas-expanded'));assert.equal(button['aria-pressed'],'true');assert.ok(button.textContent.includes('返回一般畫面'));assert.equal(canvas.width,2000);assert.equal(canvas.height,1400);assert.equal(vm.runInContext('JSON.stringify(state)',c),before);assert.equal(vm.runInContext('history.length',c),0);
  vm.runInContext('handleStudioShortcut({key:"Escape",target:{tagName:"CANVAS",closest:()=>null}})',c);assert.ok(!classes.has('canvas-expanded'));assert.equal(button['aria-pressed'],'false');assert.equal(canvas.width,720);assert.equal(canvas.height,600);assert.equal(call.scroll,150);assert.equal(vm.runInContext('JSON.stringify(state)',c),before);

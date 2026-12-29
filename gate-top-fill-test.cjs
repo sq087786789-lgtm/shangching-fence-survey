@@ -234,12 +234,33 @@ assert.ok(drawnTubes.some(t=>Math.abs(t.a.y-2)<0.01&&Math.abs(t.b.y-3)<0.01),'ga
 
 // 4. Verify swing gate opening mode uses 外開 (1) / 內開 (-1) (not 左側開 / 右側開) while preserving sliding labels & direction values
 assert.ok(studioHtml.includes('<span id="directionLabel">開啟方式</span>'));
-assert.ok(studioHtml.includes('<option value="1">外開</option><option value="-1">內開</option>'));
+assert.ok(studioHtml.includes('<option value="-1">內開</option><option value="1">外開</option>'));
 assert.ok(!studioHtml.includes('朝配置左側開')&&!studioHtml.includes('朝配置右側開'));
-assert.ok(studioHtml.includes("e.gateType==='sliding'?'往 B 端推開':'外開'"));
-assert.ok(studioHtml.includes("e.gateType==='sliding'?'往 A 端推開':'內開'"));
+assert.ok(studioHtml.includes("sliding?[[1,'往 B 端推開'],[-1,'往 A 端推開']]:[[-1,'內開'],[1,'外開']]"));
+assert.ok(studioHtml.includes('syncGateDirection(e);'));
+{
+ const select={options:[{},{}]},ctx={document:{getElementById:id=>id==='direction'?select:{getContext:()=>({})}}};
+ vm.createContext(ctx);
+ vm.runInContext(studioScript.slice(0,studioScript.indexOf('try{const s=localStorage'))+
+  '\n'+studioScript.slice(studioScript.indexOf('function syncGateDirection('),studioScript.indexOf('function sync()')),ctx);
+ for(const gateType of ['double','sliding','single']){
+  const e={style:'gate',gateType,direction:-1,angle:0},model={edges:[e]};
+  ctx.syncGateDirection(e);
+  assert.deepStrictEqual(select.options.map(o=>[o.value,o.textContent]),gateType==='sliding'?
+   [['1','往 B 端推開'],['-1','往 A 端推開']]:[['-1','內開'],['1','外開']]);
+  assert.strictEqual(select.value,'-1');
+  assert.strictEqual(e.angle,0);
+  ctx.setSegmentSpec(model,0,'direction',1);
+  ctx.syncGateDirection(e);
+  assert.strictEqual(select.value,'1');
+  assert.strictEqual(e.angle,gateType==='sliding'?0:45);
+  e.angle=73;
+  ctx.setSegmentSpec(model,0,'direction',-1);
+  assert.strictEqual(e.angle,73);
+ }
+}
 const fullAppSrc=fs.readFileSync(path.join(root,'app.js'),'utf8');
-assert.ok(fullAppSrc.includes("field('開啟方式','direction',s.direction??1,[[1,'外開'],[-1,'內開']])"));
+assert.ok(fullAppSrc.includes("field('開啟方式','direction',s.direction??1,[[-1,'內開'],[1,'外開']])"));
 const cadDialogHtml=studioHtml.match(/<dialog id="cadDialog">[\s\S]*?<\/dialog>/)[0];
 assert.ok(cadDialogHtml.includes('id="cadFittings"'),'CAD dialog should include compact #cadFittings toggle');
 assert.ok(!cadDialogHtml.includes('id="cadRailDia"'),'CAD dialog should replace #cadRailDia with #cadFittings');
@@ -258,6 +279,7 @@ const singleDesign=app.design();
 assert.equal(singleDesign.edges[gateIndex].hingeSide,'right');
 const panelsDrawn=[];
 const swingCtx={
+ swingGateLeaves:createRef({}).swingGateLeaves,
  sqFenceMaterials:materials,
  document:{getElementById:()=>({getContext:()=>({})})},
  console,
