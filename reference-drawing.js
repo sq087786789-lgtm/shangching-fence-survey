@@ -226,12 +226,13 @@ function groundLabels(s,indices,project,bounds,occupied,touch=false,cad=false,gr
   region.lines=lines;
   for(const sign of [1,-1]){
    const text=sign===1?'室內':'室外';
-   if(lines.some(l=>place(l,text,sign*l.e.indoorSide,region)))continue;
+   if(sign!==region.inside&&lines.some(l=>place(l,text,sign*l.e.indoorSide,region)))continue;
    if(sign===region.inside){
     const {e}=lines[0],w=56,h=touch?44:26;
     const p=insideSpace(region,w,h,cad?13:14);
     if(p){keep({...p,w,h,text,e,side:sign*e.indoorSide,gate:false});continue;}
    }
+   if(sign===region.inside&&lines.some(l=>place(l,text,sign*l.e.indoorSide,region)))continue;
    groundCallout(region,text,sign);
   }
  }
@@ -499,9 +500,9 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
   const labels=groundLabels(s,planIndices,point,{left:32,right:1068,top:planTop,bottom:planBottom},planBoxes,false,true);
   planBoxes=null;
   for(const {x,y,w,h,text,gate,target} of labels){
-   const color=gate?'#903806':text==='室內'?'#006354':'#244d91';
+   const color=gate?'#903806':text==='室內'?'#087443':'#374151';
    if(target)parts.push(`<path d="M${x} ${y}L${target.x} ${target.y}" stroke="${color}"/><circle cx="${target.x}" cy="${target.y}" r="3" fill="${color}"/>`);
-   parts.push(`<g data-ground-label="true"><rect x="${x-w/2}" y="${y-h/2}" rx="7" width="${w}" height="${h}" fill="white" stroke="${color}"/><text x="${x}" y="${y+5}" text-anchor="middle" style="font-size:15px;font-weight:bold;fill:${color}">${text}</text></g>`);
+   parts.push(`<g data-ground-label="true"><rect x="${x-w/2}" y="${y-h/2}" rx="7" width="${w}" height="${h}" fill="${gate?"white":color}" stroke="${color}"/><text x="${x}" y="${y+(gate?5:6)}" text-anchor="middle" style="font-size:${gate?15:18}px;font-weight:bold;fill:${gate?color:"white"}">${text}</text></g>`);
   }
   y+=planH;panels.push('B');
  }
@@ -601,7 +602,7 @@ function cadSVG(s,index,options={front:true,plan:false,mesh:true}){
  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><title>${cadEscape(s.name)} 參照線稿</title><defs><pattern id="diamond" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M-8 0L8 16M0 -8L16 8M8 0L24 16M0 8L8 0M8 16L16 8" fill="none" stroke="#777" stroke-width=".4"/></pattern></defs><style>text{font-family:Microsoft JhengHei,Arial,sans-serif;fill:#111}.label{font-size:17px;font-weight:bold}.dimension{font-size:12px}.dimLabel{paint-order:stroke;stroke:white;stroke-width:4px;stroke-linejoin:round}.spec{font-size:12px}.specField{font-size:18px}.specCardTitle{font-size:17px;font-weight:bold;fill:#d97706}.specCardLabel{font-size:13px;fill:#64748b}.specCardValue{font-size:15px;font-weight:bold;fill:#17344d}.specCardHeight{font-size:16px;font-weight:bold;fill:#ef4444}.specCardBurial{font-size:15px;font-weight:bold;fill:#ea8a00}.specLegendTitle{font-size:15px;font-weight:bold;fill:#268bd2}.outline{fill:none;stroke:#111;stroke-width:1.2}.gateMember{fill:#fff;stroke:#111;stroke-width:.9}.existing{fill:none;stroke:#888;stroke-width:1.2;stroke-dasharray:6 4}.ground{stroke:#555;stroke-width:.7}.dim{fill:none;stroke:#333;stroke-width:.6}.hidden{fill:none;stroke:#333;stroke-width:1;stroke-dasharray:6 4}.post{fill:white;stroke:#111;stroke-width:1.2}.mesh{fill:url(#diamond);stroke:none}</style><rect width="100%" height="100%" fill="white"/><rect x="20" y="20" width="1060" height="${height-40}" fill="none" stroke="#111"/>${txt(45,53,'上慶企業社｜'+(s.name||'圍籬提案').slice(0,40)+'｜參照線稿')}${parts.join('')}</svg>`;
 }
 
-return {cadSVG,cadConnectionKind,cadFittingSymbol,gateFrameMembers,swingGateLeaves,swingArcs,arrowHead,dimensionRow,indoorGroups,indoorAt,setIndoor,groundLabels,gateTopFillInfo,specGroups};
+return {cadSVG,cadConnectionKind,cadFittingSymbol,gateFrameMembers,swingGateLeaves,swingArcs,arrowHead,dimensionRow,indoorGroups,indoorAt,setIndoor,groundRegion,groundLabels,gateTopFillInfo,specGroups};
 }
 if(typeof module==='object'&&module.exports)module.exports=create;
 root.createFenceReference=create;
