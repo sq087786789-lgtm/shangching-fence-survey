@@ -716,5 +716,12 @@ function gateTopFillInfo(s,e){
  if(!ref||ref.height<=e.height+.005)return null;
  return {mode:'auto',bottom:e.height,top:ref.height,fillHeight:Number((ref.height-e.height).toFixed(3)),ref};
 }
-const api={bayPlan,cutProfiles,cutSizes,bayControls,setBayOption,clearBayOption,clampSpec,clampEndOf,toCm,defaultWallWidth,wallWidthCm,wallFootprint,panelBottomOf,panelTopOf,railLevels,railHeightSummary,isWoodPanel,flatRailPresets,postShapeOf,railShapeOf,railShapeName,railSizeLabel,postSizeLabel,woodColorMode,woodPattern,woodSlatColor,woodColorLabel,woodBayColorCounts,panelInfo,boardLayout,boardRun,boardOrder,boardOrderRows,boardOrderText,validateKerf,defaultKerfMm,validateSection,railGroups,accessoryCount,isAdjustmentKey,bandSpec,parseBandKey,postBandCount,names,capNames,meshFixNames,gateTopFillInfo,gateTopFillRails};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
+// 沒填管長的案子曾用「網高＋4 公分＋埋深」回推，2 m 的管子會變成 2.04 m。
+// 扣掉 4 公分剛好是整支管（0.5 m 一級）才還原，其他管長照原樣保留。
+function tidyPostLength(e){
+ const bare=Math.round((e.height+(e.base==='plate'?0:e.depth))*1000);
+ if(bare%500===0&&Math.round(e.postLength*1000)===bare+40)e.postLength=bare/1000;
+ return e;
+}
+const api={tidyPostLength,bayPlan,cutProfiles,cutSizes,bayControls,setBayOption,clearBayOption,clampSpec,clampEndOf,toCm,defaultWallWidth,wallWidthCm,wallFootprint,panelBottomOf,panelTopOf,railLevels,railHeightSummary,isWoodPanel,flatRailPresets,postShapeOf,railShapeOf,railShapeName,railSizeLabel,postSizeLabel,woodColorMode,woodPattern,woodSlatColor,woodColorLabel,woodBayColorCounts,panelInfo,boardLayout,boardRun,boardOrder,boardOrderRows,boardOrderText,validateKerf,defaultKerfMm,validateSection,railGroups,accessoryCount,isAdjustmentKey,bandSpec,parseBandKey,postBandCount,names,capNames,meshFixNames,gateTopFillInfo,gateTopFillRails};if(typeof module==='object'&&module.exports)module.exports=api;else root.sqFenceMaterials=api;
 })(globalThis);
